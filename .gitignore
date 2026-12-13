@@ -1,0 +1,9 @@
+# Build outputs & temporary files
+dist/
+*.exe
+*.pdb
+*.tmp
+*.log
+.vs/
+bin/
+obj/

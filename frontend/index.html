@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>轻息 · BreakReminder</title>
+<script>
+  (function() {
+    var savedTheme = localStorage.getItem('break_theme');
+    if (savedTheme !== 'dark') {
+      document.documentElement.setAttribute('data-theme', 'light');
+    }
+  })();
+</script>
+<style>
+  :root {
+    --bg: #0b1120;
+    --bg-grad: radial-gradient(1200px 600px at 15% -10%, rgba(99, 102, 241, 0.16), transparent 60%),
+               radial-gradient(900px 500px at 85% -15%, rgba(16, 185, 129, 0.10), transparent 55%);
+    --surface: rgba(17, 25, 43, 0.90);
+    --surface-solid: #11192b;
+    --surface-2: #182338;
+    --surface-hover: #1e2c46;
+    --border: rgba(148, 163, 184, 0.16);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f1f5f9;
+    --text-2: #cbd5e1;
+    --muted: #8496b0;
+    --accent: #6366f1;
+    --accent-2: #818cf8;
+    --accent-soft: rgba(99, 102, 241, 0.16);
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.14);
+    --yellow: #f59e0b;
+    --yellow-soft: rgba(245, 158, 11, 0.15);
+    --cyan: #38bdf8;
+    --cyan-soft: rgba(56, 189, 248, 0.14);
+    --code-bg: rgba(15, 23, 42, 0.85);
+    --code-text: #93c5fd;
+    --row-hover: rgba(148, 163, 184, 0.05);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    --ring-halo: radial-gradient(circle, rgba(99, 102, 241, 0.14) 0%, transparent 68%);
+    --tip-bg: #0f172a;
+    --tip-text: #f8fafc;
+    --ring-track: rgba(148, 163, 184, 0.15);
+    --radius: 15px;
+    --radius-sm: 9px;
+  }
+
+  [data-theme="light"] {
+    --bg: #eef2f7;
+    --bg-grad: radial-gradient(1050px 520px at 14% -8%, rgba(79, 70, 229, 0.08), transparent 60%),
+               radial-gradient(880px 460px at 88% -12%, rgba(16, 185, 129, 0.07), transparent 55%);
+    --surface: rgba(255, 255, 255, 0.96);
+    --surface-solid: #ffffff;
+    --surface-2: #f4f7fb;
+    --surface-hover: #e9eff7;
+    --border: rgba(15, 23, 42, 0.085);
+    --border-strong: rgba(15, 23, 42, 0.17);
+    --text: #0f172a;
+    --text-2: #334155;
+    --muted: #64748b;
+    --accent: #4f46e5;
+    --accent-2: #6366f1;
+    --accent-soft: rgba(79, 70, 229, 0.10);
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.11);
+    --yellow: #d97706;
+    --yellow-soft: rgba(217, 119, 6, 0.12);
+    --cyan: #0284c7;
+    --cyan-soft: rgba(2, 132, 199, 0.11);
+    --code-bg: #eef2ff;
+    --code-text: #3730a3;
+    --row-hover: rgba(15, 23, 42, 0.026);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.05);
+    --ring-halo: radial-gradient(circle, rgba(79, 70, 229, 0.09) 0%, transparent 68%);
+    --tip-bg: #0f172a;
+    --tip-text: #f8fafc;
+    --ring-track: rgba(15, 23, 42, 0.085);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html {
+    min-height: 100%;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+  body {
+    min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background-color: var(--bg);
+    background-image: var(--bg-grad);
+    background-attachment: fixed;
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  svg.ic { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  svg.ic-lg { width: 18px; height: 18px; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Rock-solid Sticky Navbar */
+  .navbar {
+    position: sticky; top: 0; z-index: 60;
+    background: var(--surface);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+  .navbar-inner {
+    max-width: 1260px; margin: 0 auto; padding: 9px 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; justify-self: start; min-width: 0; }
+  .brand-logo {
+    width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+    background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
+    display: flex; align-items: center; justify-content: center; color: #fff;
+    box-shadow: 0 3px 10px rgba(79, 70, 229, 0.30);
+  }
+  .brand-text { min-width: 0; }
+  .brand-text h1 { font-size: 14.5px; font-weight: 700; letter-spacing: 0.1px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  @media (max-width: 1080px) { .brand-sub { display: none; } }
+
+  .live-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex-shrink: 0;
+    display: inline-block; box-shadow: 0 0 0 3px var(--green-soft);
+  }
+  .live-dot.warn { background: var(--yellow); box-shadow: 0 0 0 3px var(--yellow-soft); }
+  .live-dot.cyan { background: var(--cyan); box-shadow: 0 0 0 3px var(--cyan-soft); }
+  .live-dot.muted { background: var(--muted); box-shadow: none; }
+
+  .nav-tabs {
+    justify-self: center;
+    display: inline-flex; align-items: center; gap: 3px; flex-wrap: nowrap;
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 3px; border-radius: 11px;
+  }
+  .nav-btn {
+    background: transparent; border: none; color: var(--muted);
+    padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12.5px;
+    font-weight: 600; white-space: nowrap; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .nav-btn:hover { color: var(--text); background: var(--row-hover); }
+  .nav-btn.active {
+    background: var(--surface-solid); color: var(--accent);
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.10);
+  }
+
+  .nav-actions { justify-self: end; display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .status-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; white-space: nowrap;
+    background: var(--surface-2); border: 1px solid var(--border);
+    font-size: 12px; color: var(--text-2); font-weight: 600;
+  }
+
+  @media (max-width: 920px) {
+    .navbar-inner {
+      grid-template-columns: 1fr auto;
+      grid-template-rows: auto auto;
+      row-gap: 8px;
+    }
+    .brand { grid-column: 1; grid-row: 1; }
+    .nav-actions { grid-column: 2; grid-row: 1; }
+    .nav-tabs { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  }
+
+  .container { max-width: 1260px; margin: 0 auto; padding: 18px 20px 38px; }
+
+  /* Buttons */
+  .btn {
+    background: var(--surface-solid); color: var(--text); border: 1px solid var(--border);
+    padding: 6.5px 12px; border-radius: var(--radius-sm); cursor: pointer; font-size: 12.5px;
+    font-weight: 500; transition: all 0.15s ease; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    text-decoration: none; white-space: nowrap; box-shadow: var(--shadow-sm);
+  }
+  .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); transform: translateY(-0.5px); }
+  .btn:active { transform: translateY(0); }
+  .btn-icon { padding: 6.5px 9px; font-weight: 600; }
+  .btn-lg { padding: 9.5px 18px; font-size: 13.5px; font-weight: 600; border-radius: 10px; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+    border-color: transparent; color: #fff; box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
+  }
+  .btn-primary:hover { filter: brightness(1.06); border-color: transparent; color: #fff; }
+  .btn-cyan { background: var(--cyan-soft); border-color: rgba(2, 132, 199, 0.28); color: var(--cyan); box-shadow: none; }
+  .btn-cyan:hover { background: rgba(2, 132, 199, 0.18); border-color: var(--cyan); }
+  .btn-warn { background: var(--yellow-soft); border-color: rgba(217, 119, 6, 0.30); color: var(--yellow); box-shadow: none; }
+  .btn-warn:hover { background: rgba(217, 119, 6, 0.20); border-color: var(--yellow); }
+  .btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
+  .btn-ghost:hover { background: var(--surface-2); color: var(--text); border-color: transparent; }
+  .btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 7px; }
+
+  .tab { display: none; animation: fadeIn 0.15s ease; }
+  .tab.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Subhead */
+  .subhead {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px; flex-wrap: wrap; gap: 10px;
+  }
+  .subhead h2 { font-size: 17.5px; font-weight: 700; letter-spacing: -0.2px; }
+  .subhead p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .subhead-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* Grids & Cards */
+  .grid { display: grid; gap: 14px; }
+  .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid-hero { grid-template-columns: 1.04fr 0.96fr; align-items: stretch; }
+  @media (max-width: 1020px) {
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-2, .grid-hero { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) { .grid-4 { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-header {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  }
+  .card-title { font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .card-meta { font-size: 12px; color: var(--muted); }
+  .section-gap { margin-top: 14px; }
+
+  /* KPI Cards */
+  .kpi-card { position: relative; overflow: hidden; transition: border-color 0.16s, transform 0.16s; padding: 14px 16px; }
+  .kpi-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+  .kpi-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .kpi-icon { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .ki-indigo { background: var(--accent-soft); color: var(--accent); }
+  .ki-green { background: var(--green-soft); color: var(--green); }
+  .ki-cyan { background: var(--cyan-soft); color: var(--cyan); }
+  .ki-amber { background: var(--yellow-soft); color: var(--yellow); }
+  .kpi-val { font-size: 24px; font-weight: 750; letter-spacing: -0.4px; line-height: 1.15; }
+  .kpi-foot { font-size: 11.5px; color: var(--muted); margin-top: 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2.5px 9px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  }
+  .b-green { background: var(--green-soft); color: var(--green); }
+  .b-yellow { background: var(--yellow-soft); color: var(--yellow); }
+  .b-blue { background: var(--accent-soft); color: var(--accent); }
+  .b-cyan { background: var(--cyan-soft); color: var(--cyan); }
+  .b-muted { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+
+  .progress { height: 6px; background: var(--surface-2); border-radius: 99px; overflow: hidden; margin: 7px 0 4px; border: 1px solid var(--border); }
+  .progress > div { height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+
+  /* Hero Timer Card */
+  .hero-card { display: flex; flex-direction: column; justify-content: space-between; }
+  .hero-ring-wrap {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 6px 0 10px; background: var(--ring-halo); border-radius: 12px;
+  }
+  .ring-box { position: relative; width: 218px; height: 218px; display: flex; align-items: center; justify-content: center; }
+  .ring-svg { width: 218px; height: 218px; transform: rotate(-90deg); }
+  .ring-track { fill: none; stroke: var(--ring-track); stroke-width: 11; }
+  .ring-progress { fill: none; stroke: url(#ringGrad); stroke-width: 11; stroke-linecap: round; transition: stroke-dashoffset 0.45s ease; }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .ring-time { font-size: 44px; font-weight: 750; letter-spacing: -1.2px; line-height: 1.05; margin: 5px 0 3px; }
+  .ring-sub { font-size: 12px; color: var(--muted); }
+
+  .cycle-strip {
+    width: 100%; margin-top: 12px; padding: 9px 13px; border-radius: 10px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    font-size: 12px; color: var(--text-2);
+  }
+  .cycle-strip strong { color: var(--text); font-weight: 650; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; width: 100%; }
+
+  /* Right Column Equal Height */
+  .hero-right { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+  .tip-box {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-left: 3.5px solid var(--green);
+    border-radius: 11px; padding: 13px 15px;
+  }
+  .tip-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .tip-title { font-size: 14.5px; font-weight: 650; margin-bottom: 4px; }
+  .tip-detail { font-size: 12.5px; color: var(--text-2); line-height: 1.65; }
+
+  /* Clean Activity Timeline */
+  .log-card { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
+  .log-list {
+    flex: 1; max-height: 225px; overflow-y: auto;
+    border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface-2); padding: 6px 10px;
+  }
+  .log-row {
+    display: flex; align-items: flex-start; gap: 9px;
+    padding: 6.5px 4px; border-bottom: 1px solid var(--border); font-size: 12.5px;
+  }
+  .log-row:last-child { border-bottom: none; }
+  .log-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; background: var(--accent); }
+  .log-dot.SUCCESS { background: var(--green); }
+  .log-dot.WARN { background: var(--yellow); }
+  .log-time { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; color: var(--muted); flex-shrink: 0; margin-top: 1px; }
+  .log-msg { color: var(--text-2); line-height: 1.45; }
+
+  /* 7-day Capsule Bar Chart */
+  .chart-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; align-items: end; padding: 10px 6px 4px; }
+  .bar-col { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+  .bar-val { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+  .bar-val.active { color: var(--text); }
+  .bar-val.today { color: var(--cyan); }
+  .bar-track {
+    width: 100%; max-width: 44px; height: 118px; padding: 4px;
+    border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border);
+    display: flex; align-items: flex-end; justify-content: center;
+    transition: border-color 0.18s, transform 0.18s;
+  }
+  .bar-col:hover .bar-track { border-color: var(--accent); transform: translateY(-2px); }
+  .bar-track.today { border-color: rgba(79, 70, 229, 0.55); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .bar-fill { width: 100%; border-radius: 8px; background: linear-gradient(180deg, var(--accent) 0%, rgba(99,102,241,0.55) 100%); transition: height 0.35s ease; }
+  .bar-fill.today { background: linear-gradient(180deg, var(--cyan) 0%, var(--accent) 100%); box-shadow: 0 4px 12px rgba(2,132,199,0.22); }
+  .bar-fill.zero { height: 7px !important; border-radius: 4px; background: var(--border-strong); opacity: 0.45; }
+  .bar-lbl { font-size: 11.5px; color: var(--muted); padding: 2px 8px; border-radius: 6px; }
+  .bar-lbl.today { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 10px 12px; font-size: 11.5px; font-weight: 650; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--row-hover); }
+
+  .filter-toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 12px; margin-bottom: 14px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px;
+  }
+  .filter-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface-solid); border: 1px solid var(--border); color: var(--text-2);
+    padding: 5px 11px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+  }
+  .pill-btn:hover { border-color: var(--accent); color: var(--text); }
+  .pill-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(79, 70, 229, 0.28); }
+  .search-wrap { position: relative; display: inline-flex; align-items: center; }
+  .search-wrap svg { position: absolute; left: 9px; color: var(--muted); pointer-events: none; }
+  .search-wrap input { padding: 5px 10px 5px 30px; width: 210px; height: 31px; font-size: 12.5px; }
+
+  /* Settings Rule Summary Banner */
+  .rule-banner {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; border-radius: 12px; margin-bottom: 14px;
+    background: var(--accent-soft); border: 1px solid rgba(79, 70, 229, 0.22);
+    color: var(--text); font-size: 13px;
+  }
+  .rule-banner svg { color: var(--accent); }
+
+  .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
+  .field .hint { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; display: block; }
+  input[type="number"], input[type="text"], select {
+    width: 100%; background: var(--surface-2); border: 1px solid var(--border-strong);
+    color: var(--text); padding: 8px 11px; border-radius: 8px; font-size: 13px;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  }
+  input:focus, select:focus { outline: none; background: var(--surface-solid); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  .switch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 13px; border-radius: 10px; background: var(--surface-2);
+    border: 1px solid var(--border); margin-bottom: 8px;
+  }
+  .switch-info strong { display: block; font-size: 13px; font-weight: 600; }
+  .switch-info span { font-size: 11.5px; color: var(--muted); }
+  .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; inset: 0; background: var(--border-strong); border-radius: 999px; transition: 0.2s; }
+  .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider:before { transform: translateX(18px); }
+
+  code { background: var(--code-bg); padding: 2px 7px; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px; color: var(--code-text); border: 1px solid var(--border); }
+
+  .toast {
+    position: fixed; bottom: 22px; right: 22px; background: var(--tip-bg);
+    border: 1px solid var(--accent); color: var(--tip-text); padding: 11px 16px;
+    border-radius: 11px; box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    display: none; z-index: 999; max-width: 420px; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="navbar-inner">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg class="ic ic-lg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="navBrandTitle">轻息 · BreakReminder</h1>
+        <div class="brand-sub" id="navSub">智能护眼与久坐守护</div>
+      </div>
+    </div>
+
+    <div class="nav-tabs">
+      <button class="nav-btn active" data-tab="overview">
+        <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span data-i18n="navOverview">总览控制</span>
+      </button>
+      <button class="nav-btn" data-tab="stats">
+        <svg class="ic" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+        <span data-i18n="navStats">健康统计</span>
+      </button>
+      <button class="nav-btn" data-tab="tips">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/><line x1="9" y1="21" x2="15" y2="21"/></svg>
+        <span data-i18n="navTips">护眼拉伸库</span>
+      </button>
+      <button class="nav-btn" data-tab="settings">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span data-i18n="navSettings">系统设置</span>
+      </button>
+    </div>
+
+    <div class="nav-actions">
+      <div class="status-chip num"><i class="live-dot" id="navDot"></i><span id="navClockChip">--:--</span></div>
+      <button class="btn btn-icon" id="langToggleBtn" onclick="toggleLang()" title="Switch Language">EN</button>
+      <button class="btn btn-icon" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Theme"></button>
+      <button class="btn btn-primary" onclick="doAction('break_now')">
+        <svg class="ic" viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/></svg>
+        <span data-i18n="btnBreakNowShort">立即休息</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+  <!-- TAB 1: OVERVIEW -->
+  <section id="tab-overview" class="tab active">
+    <div class="subhead">
+      <div>
+        <h2 data-i18n="ovTitle">专注与护眼实时概览</h2>
+        <p id="subheadNote"></p>
+      </div>
+      <div class="subhead-actions">
+        <button class="btn btn-cyan" onclick="doAction('preview')">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span data-i18n="btnPreview">预览提醒弹窗</span>
+        </button>
+        <button class="btn" onclick="doAction('dnd_60')">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <span data-i18n="btnDnd1h">免打扰 1 小时</span>
+        </button>
+        <button class="btn" onclick="doAction('show_desktop')">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          <span data-i18n="btnDesktop">桌面面板</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-4">
+      <div class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label" data-i18n="kpiStateLbl">当前阶段</span>
+          <span class="kpi-icon ki-indigo"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span>
+        </div>
+        <div class="kpi-val num" id="kpiState">-</div>
+        <div class="kpi-foot"><span id="kpiStateSub"></span><span class="badge b-blue" id="kpiCycleBadge">30m / 3m</span></div>
+      </div>
+
+      <div class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label" data-i18n="kpiBreaksLbl">今日休息打卡</span>
+          <span class="kpi-icon ki-green"><svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+        </div>
+        <div class="kpi-val num"><span id="kpiBreaks">0</span> <span style="font-size:14.5px; color:var(--muted); font-weight:500;" data-i18n="unitTimes">次</span></div>
+        <div class="kpi-foot"><span id="kpiRestTotal"></span><span class="badge b-green" id="kpiSnoozeBadge"></span></div>
+      </div>
+
+      <div class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label" data-i18n="kpiWorkLbl">今日有效专注</span>
+          <span class="kpi-icon ki-cyan"><svg class="ic" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+        </div>
+        <div class="kpi-val num" id="kpiActiveWork">0</div>
+        <div class="kpi-foot"><span data-i18n="kpiWorkFoot">已自动排除离开与锁屏</span><span class="badge b-cyan" data-i18n="badgeSmart">精准计时</span></div>
+      </div>
+
+      <div class="card kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label" data-i18n="kpiIdleLbl">智能离开监测</span>
+          <span class="kpi-icon ki-amber"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+        </div>
+        <div class="kpi-val num" id="kpiIdle">-</div>
+        <div class="progress"><div id="kpiIdleBar" style="width:0%; background:var(--green);"></div></div>
+        <div class="kpi-foot"><span id="kpiIdleSub"></span></div>
+      </div>
+    </div>
+
+    <div class="grid grid-hero section-gap">
+      <!-- Left: Hero Ring Card -->
+      <div class="card hero-card">
+        <div>
+          <div class="card-header">
+            <div class="card-title">
+              <svg class="ic" style="color:var(--accent)" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span data-i18n="ringTitle">本轮专注倒计时</span>
+            </div>
+            <span class="badge b-blue" id="heroBadge"></span>
+          </div>
+
+          <div class="hero-ring-wrap">
+            <div class="ring-box">
+              <svg class="ring-svg" viewBox="0 0 218 218">
+                <defs>
+                  <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" id="gradStart" stop-color="#4f46e5"/>
+                    <stop offset="100%" id="gradEnd" stop-color="#0ea5e9"/>
+                  </linearGradient>
+                </defs>
+                <circle class="ring-track" cx="109" cy="109" r="92"></circle>
+                <circle class="ring-progress" id="ringArc" cx="109" cy="109" r="92" stroke-dasharray="578.05" stroke-dashoffset="578.05"></circle>
+              </svg>
+              <div class="ring-center">
+                <span class="badge b-blue" id="ringStatePill"></span>
+                <div class="ring-time num" id="heroClock">30:00</div>
+                <div class="ring-sub" id="heroClockSub"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="cycle-strip">
+            <span id="cycleElapsedText" class="num">-</span>
+            <span id="cycleNextEta" class="num">-</span>
+          </div>
+          <div class="hero-actions" id="heroActions"></div>
+        </div>
+      </div>
+
+      <!-- Right: Micro-break Tip + Clean Activity Timeline -->
+      <div class="hero-right">
+        <div class="card">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div class="card-title">
+              <svg class="ic" style="color:var(--green)" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/></svg>
+              <span data-i18n="tipCardTitle">本轮微休息建议</span>
+            </div>
+            <button class="btn btn-sm btn-ghost" onclick="doAction('next_tip')" data-i18n="btnNextTip">换一条 ↻</button>
+          </div>
+          <div class="tip-box">
+            <div class="tip-head">
+              <span class="badge b-green" id="tipCat"></span>
+              <span class="card-meta" data-i18n="tipLookAway">放松双眼 · 活动肩颈</span>
+            </div>
+            <div class="tip-title" id="tipTitle"></div>
+            <div class="tip-detail" id="tipDetail"></div>
+          </div>
+        </div>
+
+        <div class="card log-card">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div class="card-title">
+              <svg class="ic" style="color:var(--cyan)" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span data-i18n="logTitle">最近运行动态</span>
+            </div>
+            <span class="card-meta num" id="logCount"></span>
+          </div>
+          <div class="log-list" id="logBox"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: STATS -->
+  <section id="tab-stats" class="tab">
+    <div class="subhead">
+      <div>
+        <h2 data-i18n="stTitle">近 7 天健康休息统计</h2>
+        <p data-i18n="stSub">每日数据自动保存于本机，跨天自动归档并保留最近 30 天记录</p>
+      </div>
+    </div>
+
+    <div class="grid grid-4">
+      <div class="card kpi-card">
+        <div class="kpi-top"><span class="kpi-label" data-i18n="st7BreaksLbl">7 日完成休息</span><span class="kpi-icon ki-green"><svg class="ic" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span></div>
+        <div class="kpi-val num" id="st7Breaks">0</div>
+        <div class="kpi-foot"><span id="st7AvgWrap"></span></div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-top"><span class="kpi-label" data-i18n="st7WorkLbl">7 日有效专注</span><span class="kpi-icon ki-indigo"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></span></div>
+        <div class="kpi-val num" id="st7Work">0</div>
+        <div class="kpi-foot"><span data-i18n="st7WorkFoot">不含离开与锁屏时长</span></div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-top"><span class="kpi-label" data-i18n="st7RestLbl">7 日累计休息</span><span class="kpi-icon ki-cyan"><svg class="ic" viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/></svg></span></div>
+        <div class="kpi-val num" id="st7Rest">0</div>
+        <div class="kpi-foot"><span data-i18n="st7RestFoot">给眼睛与腰椎的温柔投资</span></div>
+      </div>
+      <div class="card kpi-card">
+        <div class="kpi-top"><span class="kpi-label" data-i18n="st7RateLbl">休息守约率</span><span class="kpi-icon ki-amber"><svg class="ic" viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></span></div>
+        <div class="kpi-val num" id="st7Rate">100%</div>
+        <div class="kpi-foot"><span data-i18n="st7RateFoot">完成 ÷ (完成 + 跳过)</span></div>
+      </div>
+    </div>
+
+    <div class="card section-gap">
+      <div class="card-header">
+        <div class="card-title">
+          <svg class="ic" style="color:var(--accent)" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span data-i18n="chartTrendTitle">近 7 天打卡趋势</span>
+        </div>
+        <span class="card-meta" data-i18n="chartTrendSub">柱体越高代表当日起身休息越规律</span>
+      </div>
+      <div class="chart-bars" id="weekChart"></div>
+    </div>
+
+    <div class="card section-gap">
+      <div class="card-header">
+        <div class="card-title" data-i18n="tableTitle">每日明细记录</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="thDate">日期</th>
+              <th data-i18n="thWork">有效专注时长</th>
+              <th data-i18n="thBreaks">完成休息</th>
+              <th data-i18n="thRest">累计休息时长</th>
+              <th data-i18n="thSnoozeSkip">推迟 / 跳过</th>
+              <th data-i18n="thStatus">达成评价</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: TIPS LIBRARY -->
+  <section id="tab-tips" class="tab">
+    <div class="subhead">
+      <div>
+        <h2 data-i18n="tipsLibTitle">护眼与肩颈拉伸动作库</h2>
+        <p data-i18n="tipsLibSub">每次到点提醒都会从中轮换推荐一条简单易做的微休息动作</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="filter-toolbar">
+        <div class="filter-pills" id="tipFilterPills"></div>
+        <div class="search-wrap">
+          <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="tipSearch" oninput="renderTipsGrid()">
+        </div>
+      </div>
+      <div class="grid grid-2" id="tipsGrid"></div>
+    </div>
+  </section>
+
+  <!-- TAB 4: SETTINGS -->
+  <section id="tab-settings" class="tab">
+    <div class="subhead">
+      <div>
+        <h2 data-i18n="cfgTitle">提醒节奏与系统设置</h2>
+        <p data-i18n="cfgSub">网页端与桌面客户端实时双向同步，修改后点击保存立即生效</p>
+      </div>
+      <div class="subhead-actions">
+        <button class="btn" onclick="resetDefaultSettings()" data-i18n="btnRestoreDef">恢复推荐默认</button>
+        <button class="btn btn-primary" onclick="saveSettings()">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span data-i18n="btnSaveApply">保存并立即生效</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="rule-banner">
+      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+      <span id="liveRuleSummary"></span>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg class="ic" style="color:var(--accent)" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+            <span data-i18n="cfgSec1">周期与智能暂停规则</span>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="cfgWork" data-i18n="fWorkLbl">专注提醒间隔（分钟）</label>
+            <span class="hint" data-i18n="fWorkHint">范围 1–180，推荐 30 分钟</span>
+            <input type="number" id="cfgWork" min="1" max="180" value="30" oninput="updateLiveRuleBanner()">
+          </div>
+          <div class="field">
+            <label for="cfgBreak" data-i18n="fBreakLbl">每次休息时长（分钟）</label>
+            <span class="hint" data-i18n="fBreakHint">范围 1–30，推荐 3–5 分钟</span>
+            <input type="number" id="cfgBreak" min="1" max="30" value="3" oninput="updateLiveRuleBanner()">
+          </div>
+          <div class="field">
+            <label for="cfgIdlePause" data-i18n="fIdlePauseLbl">无操作自动暂停（分钟）</label>
+            <span class="hint" data-i18n="fIdlePauseHint">无键鼠操作满此时长暂停（0 关闭）</span>
+            <input type="number" id="cfgIdlePause" min="0" max="60" value="4" oninput="updateLiveRuleBanner()">
+          </div>
+          <div class="field">
+            <label for="cfgIdleReset" data-i18n="fIdleResetLbl">离开自动重置（分钟）</label>
+            <span class="hint" data-i18n="fIdleResetHint">离开满此时长清零重计（0 关闭）</span>
+            <input type="number" id="cfgIdleReset" min="0" max="120" value="8" oninput="updateLiveRuleBanner()">
+          </div>
+          <div class="field">
+            <label for="cfgSnooze" data-i18n="fSnoozeLbl">推迟提醒时长（分钟）</label>
+            <span class="hint" data-i18n="fSnoozeHint">弹窗点击“推迟”后的间隔</span>
+            <input type="number" id="cfgSnooze" min="1" max="30" value="5" oninput="updateLiveRuleBanner()">
+          </div>
+          <div class="field">
+            <label for="cfgPort" data-i18n="fPortLbl">本地网页端口（重启生效）</label>
+            <span class="hint" data-i18n="fPortHint">默认 8788，仅本机回环监听</span>
+            <input type="number" id="cfgPort" min="1024" max="65535" value="8788">
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg class="ic" style="color:var(--green)" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span data-i18n="cfgSec2">提醒体验与系统开关</span>
+          </div>
+          <button class="btn btn-sm" onclick="doAction('test_sound')" data-i18n="btnTestSound">试听风铃音 ♪</button>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-info">
+            <strong data-i18n="swSoundT">轻柔风铃提示音</strong>
+            <span data-i18n="swSoundD">到点提醒与休息完成时播放柔和提示音</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="cfgSound" checked><span class="slider"></span></label>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-info">
+            <strong data-i18n="swAutoT">Windows 开机自动启动</strong>
+            <span data-i18n="swAutoD">写入当前用户启动项，开机静默常驻托盘</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="cfgAutoStart"><span class="slider"></span></label>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-info">
+            <strong data-i18n="swLockT">锁屏 / 休眠满时长自动重置</strong>
+            <span data-i18n="swLockD">锁屏或休眠离开达到休息时长后自动清零重计</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="cfgLockReset" checked><span class="slider"></span></label>
+        </div>
+
+        <div class="switch-row">
+          <div class="switch-info">
+            <strong data-i18n="swFsT">全屏应用免打扰</strong>
+            <span data-i18n="swFsD">全屏视频、游戏或演示时暂缓弹窗，退出后提醒</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="cfgFullscreenDnd"><span class="slider"></span></label>
+        </div>
+
+        <div class="switch-row" style="margin-bottom:0;">
+          <div class="switch-info">
+            <strong data-i18n="swMinT">手动启动时静默进托盘</strong>
+            <span data-i18n="swMinD">双击启动不弹桌面窗，直接驻留托盘并开启网页入口</span>
+          </div>
+          <label class="switch"><input type="checkbox" id="cfgStartMin"><span class="slider"></span></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="card section-gap">
+      <div class="card-header" style="margin-bottom:8px;">
+        <div class="card-title" data-i18n="infoTitle">服务入口与本机存储信息</div>
+        <span class="badge b-green" data-i18n="infoLocalOnly">仅限本机 127.0.0.1 访问</span>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:18px; color:var(--text-2); font-size:12.5px;">
+        <div><span data-i18n="infoUrlLbl">网页入口：</span><code id="infoWebUrl">http://127.0.0.1:8788</code></div>
+        <div><span data-i18n="infoCfgLbl">配置文件：</span><code id="infoCfgPath">-</code></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  var I18N = {
+    zh: {
+      pageTitle: '轻息 · BreakReminder 智能护眼休息控制台',
+      brandTitle: '轻息 · BreakReminder',
+      brandSub: '智能护眼与久坐守护',
+      navOverview: '总览控制', navStats: '健康统计', navTips: '护眼拉伸库', navSettings: '系统设置',
+      btnBreakNowShort: '立即休息', ovTitle: '专注与护眼实时概览',
+      btnPreview: '预览提醒弹窗', btnDnd1h: '免打扰 1 小时', btnDesktop: '桌面面板',
+      kpiStateLbl: '当前阶段', kpiBreaksLbl: '今日休息打卡', unitTimes: '次',
+      kpiWorkLbl: '今日有效专注', kpiWorkFoot: '已自动排除离开与锁屏', badgeSmart: '精准计时',
+      kpiIdleLbl: '智能离开监测', ringTitle: '本轮专注倒计时',
+      tipCardTitle: '本轮微休息建议', btnNextTip: '换一条 ↻', tipLookAway: '放松双眼 · 活动肩颈',
+      logTitle: '最近运行动态', stTitle: '近 7 天健康休息统计',
+      stSub: '每日数据自动保存于本机，跨天自动归档并保留最近 30 天记录',
+      st7BreaksLbl: '7 日完成休息', st7WorkLbl: '7 日有效专注', st7WorkFoot: '不含离开与锁屏时长',
+      st7RestLbl: '7 日累计休息', st7RestFoot: '给眼睛与腰椎的温柔投资',
+      st7RateLbl: '休息守约率', st7RateFoot: '完成 ÷ (完成 + 跳过)',
+      chartTrendTitle: '近 7 天打卡趋势', chartTrendSub: '柱体越高代表当日起身休息越规律',
+      tableTitle: '每日明细记录', thDate: '日期', thWork: '有效专注时长', thBreaks: '完成休息',
+      thRest: '累计休息时长', thSnoozeSkip: '推迟 / 跳过', thStatus: '达成评价',
+      tipsLibTitle: '护眼与肩颈拉伸动作库', tipsLibSub: '每次到点提醒都会从中轮换推荐一条简单易做的微休息动作',
+      tipSearchPh: '搜索护眼 / 肩颈 / 呼吸...', tipEmpty: '没有匹配的健康建议',
+      cfgTitle: '提醒节奏与系统设置', cfgSub: '网页端与桌面客户端实时双向同步，修改后点击保存立即生效',
+      btnRestoreDef: '恢复推荐默认', btnSaveApply: '保存并立即生效',
+      cfgSec1: '周期与智能暂停规则', fWorkLbl: '专注提醒间隔（分钟）', fWorkHint: '范围 1–180，推荐 30 分钟',
+      fBreakLbl: '每次休息时长（分钟）', fBreakHint: '范围 1–30，推荐 3–5 分钟',
+      fIdlePauseLbl: '无操作自动暂停（分钟）', fIdlePauseHint: '无键鼠操作满此时长暂停（0 关闭）',
+      fIdleResetLbl: '离开自动重置（分钟）', fIdleResetHint: '离开满此时长清零重计（0 关闭）',
+      fSnoozeLbl: '推迟提醒时长（分钟）', fSnoozeHint: '弹窗点击“推迟”后的间隔',
+      fPortLbl: '本地网页端口（重启生效）', fPortHint: '默认 8788，仅本机回环监听',
+      cfgSec2: '提醒体验与系统开关', btnTestSound: '试听风铃音 ♪',
+      swSoundT: '轻柔风铃提示音', swSoundD: '到点提醒与休息完成时播放柔和提示音',
+      swAutoT: 'Windows 开机自动启动', swAutoD: '写入当前用户启动项，开机静默常驻托盘',
+      swLockT: '锁屏 / 休眠满时长自动重置', swLockD: '锁屏或休眠离开达到休息时长后自动清零重计',
+      swFsT: '全屏应用免打扰', swFsD: '全屏视频、游戏或演示时暂缓弹窗，退出后提醒',
+      swMinT: '手动启动时静默进托盘', swMinD: '双击启动不弹桌面窗，直接驻留托盘并开启网页入口',
+      infoTitle: '服务入口与本机存储信息', infoLocalOnly: '仅限本机 127.0.0.1 访问',
+      infoUrlLbl: '网页入口：', infoCfgLbl: '配置文件：',
+      todayTag: '今日', allTag: '全部', offlineText: '未连接',
+      toastSaved: '✓ 设置已保存并与桌面端同步生效',
+      toastDefaults: '已恢复推荐默认值，点击「保存并立即生效」应用',
+      toastSaveErr: '保存失败：请检查轻息后台程序是否运行中',
+      toastActErr: '操作失败：无法连接到本地轻息引擎'
+    },
+    en: {
+      pageTitle: 'BreakReminder · Smart Eye & Break Console',
+      brandTitle: 'BreakReminder',
+      brandSub: 'Smart Eye & Posture Guardian',
+      navOverview: 'Overview', navStats: 'Statistics', navTips: 'Wellness Tips', navSettings: 'Settings',
+      btnBreakNowShort: 'Break Now', ovTitle: 'Live Focus & Break Overview',
+      btnPreview: 'Preview Popup', btnDnd1h: 'DND 1 Hour', btnDesktop: 'Desktop Panel',
+      kpiStateLbl: 'Current Phase', kpiBreaksLbl: 'Breaks Today', unitTimes: '',
+      kpiWorkLbl: 'Active Focus Today', kpiWorkFoot: 'Excludes idle & lock screen', badgeSmart: 'Accurate',
+      kpiIdleLbl: 'Idle Activity Monitor', ringTitle: 'Current Focus Countdown',
+      tipCardTitle: 'Suggested Micro-Break', btnNextTip: 'Next tip ↻', tipLookAway: 'Rest eyes · Stretch gently',
+      logTitle: 'Recent Activity', stTitle: '7-Day Wellness Statistics',
+      stSub: 'Saved locally each day with automatic 30-day rolling history',
+      st7BreaksLbl: '7-Day Breaks', st7WorkLbl: '7-Day Active Focus', st7WorkFoot: 'Excludes idle & lock time',
+      st7RestLbl: '7-Day Rest Time', st7RestFoot: 'Healthy pauses for eyes & spine',
+      st7RateLbl: 'Completion Rate', st7RateFoot: 'Completed ÷ (Completed + Skipped)',
+      chartTrendTitle: '7-Day Check-In Trend', chartTrendSub: 'Taller bars indicate more consistent healthy breaks',
+      tableTitle: 'Daily Breakdown', thDate: 'Date', thWork: 'Active Focus', thBreaks: 'Breaks',
+      thRest: 'Rest Time', thSnoozeSkip: 'Snooze / Skip', thStatus: 'Rating',
+      tipsLibTitle: 'Eye Care & Stretching Library', tipsLibSub: 'Rotated automatically on every break reminder popup',
+      tipSearchPh: 'Search eye care, neck, breathing...', tipEmpty: 'No matching wellness tips found',
+      cfgTitle: 'Schedule & System Settings', cfgSub: 'Synced in real time with the native Windows desktop app',
+      btnRestoreDef: 'Restore Defaults', btnSaveApply: 'Save & Apply',
+      cfgSec1: 'Cycle & Smart Idle Rules', fWorkLbl: 'Focus Interval (min)', fWorkHint: 'Range 1–180, recommended 30 min',
+      fBreakLbl: 'Break Duration (min)', fBreakHint: 'Range 1–30, recommended 3–5 min',
+      fIdlePauseLbl: 'Idle Auto-Pause (min)', fIdlePauseHint: 'Pause after N idle min (0 to disable)',
+      fIdleResetLbl: 'Idle Auto-Reset (min)', fIdleResetHint: 'Reset cycle after N away min (0 to disable)',
+      fSnoozeLbl: 'Snooze Interval (min)', fSnoozeHint: 'Delay when clicking Snooze',
+      fPortLbl: 'Local Web Port (restart required)', fPortHint: 'Default 8788, loopback 127.0.0.1 only',
+      cfgSec2: 'Experience & System Switches', btnTestSound: 'Test Chime ♪',
+      swSoundT: 'Gentle Wind-Chime Audio', swSoundD: 'Soft chime on break reminder and completion',
+      swAutoT: 'Launch at Windows Startup', swAutoD: 'Current-user startup entry (minimized to tray)',
+      swLockT: 'Reset Cycle on Lock / Sleep', swLockD: 'Auto-resets focus cycle if away for full break duration',
+      swFsT: 'Fullscreen Do-Not-Disturb', swFsD: 'Defers popups during fullscreen video, games, or slides',
+      swMinT: 'Start Minimized to Tray', swMinD: 'Keep desktop window hidden on manual launch',
+      infoTitle: 'Service Endpoint & Local Storage', infoLocalOnly: 'Loopback 127.0.0.1 Only',
+      infoUrlLbl: 'Web URL: ', infoCfgLbl: 'Config File: ',
+      todayTag: 'Today', allTag: 'All', offlineText: 'Offline',
+      toastSaved: '✓ Settings saved & synced with desktop app',
+      toastDefaults: 'Defaults restored — click Save & Apply',
+      toastSaveErr: 'Failed to save: check if BreakReminder is running',
+      toastActErr: 'Action failed: cannot reach local engine'
+    }
+  };
+
+  var currentLang = localStorage.getItem('break_lang') === 'en' ? 'en' : 'zh';
+  var lastState = null;
+  var allTips = [];
+  var selectedTipCategory = 'ALL';
+  var settingsLoadedOnce = false;
+
+  function t(key) {
+    return (I18N[currentLang] && I18N[currentLang][key] !== undefined) ? I18N[currentLang][key] : key;
+  }
+
+  function applyStaticI18n() {
+    document.documentElement.lang = currentLang === 'en' ? 'en' : 'zh-CN';
+    document.title = t('pageTitle');
+    document.getElementById('navBrandTitle').textContent = t('brandTitle');
+    document.getElementById('navSub').textContent = t('brandSub');
+    document.getElementById('langToggleBtn').textContent = currentLang === 'en' ? '中文' : 'EN';
+    document.getElementById('tipSearch').placeholder = t('tipSearchPh');
+    document.querySelectorAll('[data-i18n]').forEach(function(el) {
+      el.textContent = t(el.getAttribute('data-i18n'));
+    });
+    updateLiveRuleBanner();
+  }
+
+  function updateLiveRuleBanner() {
+    var w = parseInt(document.getElementById('cfgWork').value, 10) || 30;
+    var b = parseInt(document.getElementById('cfgBreak').value, 10) || 3;
+    var p = parseInt(document.getElementById('cfgIdlePause').value, 10);
+    var r = parseInt(document.getElementById('cfgIdleReset').value, 10);
+    var sn = parseInt(document.getElementById('cfgSnooze').value, 10) || 5;
+    if (isNaN(p)) p = 4;
+    if (isNaN(r)) r = 8;
+
+    var el = document.getElementById('liveRuleSummary');
+    if (currentLang === 'en') {
+      el.innerHTML = '<strong>Active Rule:</strong> Focus <strong>' + w + ' min</strong> → Break <strong>' + b + ' min</strong> (snooze ' + sn + 'm); ' +
+        (p > 0 ? ('auto-pause after <strong>' + p + 'm</strong> idle') : 'idle pause off') + ', ' +
+        (r > 0 ? ('auto-reset after <strong>' + r + 'm</strong> away.') : 'auto-reset off.');
+    } else {
+      el.innerHTML = '<strong>当前规则预览：</strong>每专注 <strong>' + w + ' 分钟</strong> → 提醒休息 <strong>' + b + ' 分钟</strong>（可推迟 ' + sn + ' 分钟）；' +
+        (p > 0 ? ('无操作满 <strong>' + p + ' 分钟</strong>自动暂停') : '已关闭无操作暂停') + '，' +
+        (r > 0 ? ('离开满 <strong>' + r + ' 分钟</strong>自动重置。') : '已关闭自动重置。');
+    }
+  }
+
+  function toggleLang() {
+    currentLang = currentLang === 'en' ? 'zh' : 'en';
+    localStorage.setItem('break_lang', currentLang);
+    selectedTipCategory = 'ALL';
+    applyStaticI18n();
+    renderTipPills();
+    renderTipsGrid();
+    if (lastState) renderState(lastState);
+    if (lastState && lastState.settings) {
+      var payload = Object.assign({}, lastState.settings, { language: currentLang });
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(function(){});
+    }
+  }
+
+  document.querySelectorAll('.nav-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() { switchTab(btn.getAttribute('data-tab')); });
+  });
+
+  function switchTab(name) {
+    document.querySelectorAll('.nav-btn').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === name);
+    });
+    document.querySelectorAll('.tab').forEach(function(tab) {
+      tab.classList.toggle('active', tab.id === 'tab-' + name);
+    });
+    if (name === 'settings' && lastState && lastState.settings) {
+      fillSettingsForm(lastState.settings);
+    }
+  }
+
+  function renderThemeButton() {
+    var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    var btn = document.getElementById('themeToggleBtn');
+    btn.innerHTML = isLight
+      ? '<svg class="ic" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+      : '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+  }
+
+  function applyTheme(mode) {
+    if (mode === 'light') {
+      document.documentElement.setAttribute('data-theme', 'light');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+    localStorage.setItem('break_theme', mode);
+    renderThemeButton();
+  }
+
+  function toggleTheme() {
+    var isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    var next = isLight ? 'dark' : 'light';
+    applyTheme(next);
+    if (lastState && lastState.settings) {
+      var payload = Object.assign({}, lastState.settings, { themeMode: next });
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).catch(function(){});
+    }
+  }
+
+  function showToast(msg) {
+    var el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(el._timer);
+    el._timer = setTimeout(function() { el.style.display = 'none'; }, 2800);
+  }
+
+  function fmtMmSs(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function fmtClockAt(addSeconds) {
+    var dt = new Date(Date.now() + Math.max(0, addSeconds) * 1000);
+    var hh = dt.getHours();
+    var mm = dt.getMinutes();
+    return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+  }
+
+  function fmtDur(sec) {
+    sec = Math.max(0, Math.floor(sec || 0));
+    var isEn = currentLang === 'en';
+    if (sec < 60) return isEn ? (sec + 's') : (sec + ' 秒');
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return h + 'h ' + m + 'm';
+    return isEn ? (m + ' min') : (m + ' 分钟');
+  }
+
+  function getStateMeta(st) {
+    var isEn = currentLang === 'en';
+    switch (st) {
+      case 'Working': return { label: isEn ? 'Focusing' : '专注工作中', short: isEn ? 'Focus' : '专注中', badge: 'b-blue', dot: '', grad: ['#4f46e5', '#0ea5e9'] };
+      case 'Resting': return { label: isEn ? 'Resting Now' : '正在休息中', short: isEn ? 'Rest' : '休息中', badge: 'b-cyan', dot: 'cyan', grad: ['#0284c7', '#10b981'] };
+      case 'Reminding': return { label: isEn ? 'Break Time!' : '到点请休息', short: isEn ? 'Break' : '该休息啦', badge: 'b-yellow', dot: 'warn', grad: ['#d97706', '#f97316'] };
+      case 'IdlePaused': return { label: isEn ? 'Idle Paused' : '无操作已暂停', short: isEn ? 'Idle' : '已自动暂停', badge: 'b-muted', dot: 'muted', grad: ['#64748b', '#94a3b8'] };
+      case 'ManualPaused': return { label: isEn ? 'Paused' : '已手动暂停', short: isEn ? 'Paused' : '已暂停', badge: 'b-muted', dot: 'muted', grad: ['#64748b', '#94a3b8'] };
+      case 'TimedDnd': return { label: isEn ? 'Do Not Disturb' : '免打扰模式', short: isEn ? 'DND' : '免打扰', badge: 'b-muted', dot: 'warn', grad: ['#64748b', '#818cf8'] };
+      case 'FullscreenDeferred': return { label: isEn ? 'Fullscreen DND' : '全屏免打扰', short: isEn ? 'Fullscreen' : '全屏延后', badge: 'b-yellow', dot: 'warn', grad: ['#d97706', '#4f46e5'] };
+      default: return { label: isEn ? 'Screen Locked' : '锁屏暂停中', short: isEn ? 'Locked' : '锁屏暂停', badge: 'b-muted', dot: 'muted', grad: ['#64748b', '#94a3b8'] };
+    }
+  }
+
+  function renderState(d) {
+    lastState = d;
+    var isEn = currentLang === 'en';
+    var meta = getStateMeta(d.state);
+    var cfg = d.settings || {};
+    var today = d.today || {};
+
+    var dot = document.getElementById('navDot');
+    dot.className = 'live-dot ' + meta.dot;
+    var clockStr = d.state === 'Resting' ? fmtMmSs(d.restRemainingSeconds)
+                 : d.state === 'TimedDnd' ? fmtMmSs(d.dndRemainingSeconds)
+                 : fmtMmSs(d.workRemainingSeconds);
+    document.getElementById('navClockChip').textContent = meta.short + ' ' + clockStr;
+    document.getElementById('subheadNote').textContent = isEn
+      ? ('Every ' + cfg.workMinutes + ' min focus → ' + cfg.breakMinutes + ' min break · Auto-pauses after ' + cfg.idlePauseMinutes + ' min idle')
+      : ('每专注 ' + cfg.workMinutes + ' 分钟提醒休息 ' + cfg.breakMinutes + ' 分钟 · 键鼠无操作满 ' + cfg.idlePauseMinutes + ' 分钟自动暂停');
+
+    var etaStr = fmtClockAt(d.workRemainingSeconds);
+    document.getElementById('kpiState').textContent = meta.short;
+    document.getElementById('kpiStateSub').textContent = d.state === 'Working'
+      ? (isEn ? ('Next break ~' + etaStr) : ('预计 ' + etaStr + ' 提醒休息'))
+      : (isEn ? meta.label : (d.statusMessage || ''));
+    document.getElementById('kpiCycleBadge').textContent = cfg.workMinutes + 'm / ' + cfg.breakMinutes + 'm';
+
+    document.getElementById('kpiBreaks').textContent = today.completedBreaks || 0;
+    document.getElementById('kpiRestTotal').textContent = (isEn ? 'Rested ' : '已休息 ') + fmtDur(today.totalRestSeconds || 0);
+    document.getElementById('kpiSnoozeBadge').textContent = (isEn ? 'Snooze ' : '推迟 ') + (today.snoozeCount || 0);
+    document.getElementById('kpiActiveWork').textContent = fmtDur(today.activeWorkSeconds || 0);
+
+    var idleSec = Math.floor(d.currentIdleSeconds || 0);
+    var pauseSec = (cfg.idlePauseMinutes || 4) * 60;
+    if (idleSec < 10) {
+      document.getElementById('kpiIdle').textContent = isEn ? 'Active' : '使用中';
+    } else {
+      document.getElementById('kpiIdle').textContent = (isEn ? 'Idle ' : '静置 ') + fmtMmSs(idleSec);
+    }
+    var idlePct = pauseSec > 0 ? Math.min(100, Math.round((idleSec / pauseSec) * 100)) : 0;
+    var idleBar = document.getElementById('kpiIdleBar');
+    idleBar.style.width = idlePct + '%';
+    idleBar.style.background = idlePct >= 75 ? 'var(--yellow)' : 'var(--green)';
+    document.getElementById('kpiIdleSub').textContent = cfg.idlePauseMinutes > 0
+      ? (isEn ? (fmtMmSs(idleSec) + ' / ' + cfg.idlePauseMinutes + ':00 pause line')
+              : ('满 ' + cfg.idlePauseMinutes + ' 分钟暂停 · 满 ' + cfg.idleResetMinutes + ' 分钟重置'))
+      : (isEn ? 'Idle pause disabled' : '无操作暂停已关闭');
+
+    var circ = 2 * Math.PI * 92;
+    var offset = circ * (1 - Math.max(0, Math.min(1, d.progressRatio || 0)));
+    document.getElementById('ringArc').setAttribute('stroke-dashoffset', offset.toFixed(2));
+    document.getElementById('gradStart').setAttribute('stop-color', meta.grad[0]);
+    document.getElementById('gradEnd').setAttribute('stop-color', meta.grad[1]);
+
+    var hb = document.getElementById('heroBadge');
+    hb.className = 'badge ' + meta.badge;
+    hb.textContent = meta.label;
+
+    var rp = document.getElementById('ringStatePill');
+    rp.className = 'badge ' + meta.badge;
+    rp.textContent = meta.short;
+
+    document.getElementById('heroClock').textContent = clockStr;
+    document.getElementById('heroClockSub').textContent =
+      d.state === 'Resting' ? (isEn ? 'Break remaining' : '剩余休息时间') :
+      d.state === 'TimedDnd' ? (isEn ? 'DND remaining' : '免打扰剩余') :
+      d.state === 'Reminding' ? (isEn ? 'Stand up & stretch' : '请起身活动一下') :
+      (isEn ? 'Until next break' : '距离下次起身休息');
+
+    var pctDone = Math.round((d.progressRatio || 0) * 100);
+    if (d.state === 'Resting') {
+      document.getElementById('cycleElapsedText').innerHTML = isEn
+        ? ('Resting progress <strong>' + pctDone + '%</strong>')
+        : ('休息进度 <strong>' + pctDone + '%</strong>');
+      document.getElementById('cycleNextEta').innerHTML = isEn
+        ? ('Ends ~<strong>' + fmtClockAt(d.restRemainingSeconds) + '</strong>')
+        : ('预计 <strong>' + fmtClockAt(d.restRemainingSeconds) + '</strong> 结束');
+    } else {
+      document.getElementById('cycleElapsedText').innerHTML = isEn
+        ? ('Elapsed <strong>' + fmtMmSs(d.workElapsedSeconds) + '</strong> / ' + fmtMmSs(d.workTotalSeconds) + ' (' + pctDone + '%)')
+        : ('本轮已专注 <strong>' + fmtMmSs(d.workElapsedSeconds) + '</strong> / ' + fmtMmSs(d.workTotalSeconds) + ' (' + pctDone + '%)');
+      document.getElementById('cycleNextEta').innerHTML = d.state === 'Working'
+        ? (isEn ? ('Next break ~<strong>' + etaStr + '</strong>') : ('预计 <strong>' + etaStr + '</strong> 提醒'))
+        : ('<strong>' + escHtml(meta.short) + '</strong>');
+    }
+
+    var actEl = document.getElementById('heroActions');
+    if (d.state === 'Reminding') {
+      actEl.innerHTML =
+        '<button class="btn btn-lg btn-primary" onclick="doAction(\'break_now\')">' + (isEn ? ('Start Break (' + cfg.breakMinutes + 'm)') : ('开始休息 (' + cfg.breakMinutes + ' 分钟)')) + '</button>' +
+        '<button class="btn btn-lg btn-warn" onclick="doAction(\'snooze\')">' + (isEn ? ('Snooze ' + cfg.snoozeMinutes + 'm') : ('推迟 ' + cfg.snoozeMinutes + ' 分钟')) + '</button>' +
+        '<button class="btn btn-lg" onclick="doAction(\'skip\')">' + (isEn ? 'Skip' : '跳过本次') + '</button>';
+    } else if (d.state === 'Resting') {
+      actEl.innerHTML =
+        '<button class="btn btn-lg btn-warn" onclick="doAction(\'end_early\')">' + (isEn ? 'End Break Early' : '提前结束休息') + '</button>';
+    } else {
+      var paused = (d.state === 'ManualPaused' || d.state === 'TimedDnd');
+      var pauseText = paused ? (isEn ? 'Resume' : '恢复计时') : (isEn ? 'Pause' : '暂停计时');
+      actEl.innerHTML =
+        '<button class="btn btn-lg btn-primary" onclick="doAction(\'break_now\')">' + (isEn ? 'Take a Break Now' : '立即起来休息') + '</button>' +
+        '<button class="btn btn-lg" onclick="doAction(\'pause_toggle\')">' + pauseText + '</button>' +
+        '<button class="btn btn-lg" onclick="doAction(\'dnd_30\')">' + (isEn ? 'DND 30m' : '免打扰 30m') + '</button>' +
+        '<button class="btn btn-lg btn-ghost" onclick="doAction(\'reset\')">' + (isEn ? 'Reset' : '重置本轮') + '</button>';
+    }
+
+    if (d.currentTip) {
+      document.getElementById('tipCat').textContent = isEn ? (d.currentTip.categoryEn || d.currentTip.category) : d.currentTip.category;
+      document.getElementById('tipTitle').textContent = isEn ? (d.currentTip.titleEn || d.currentTip.title) : d.currentTip.title;
+      document.getElementById('tipDetail').textContent = isEn ? (d.currentTip.detailEn || d.currentTip.detail) : d.currentTip.detail;
+    }
+
+    var logs = d.logs || [];
+    document.getElementById('logCount').textContent = isEn ? (logs.length + ' events') : (logs.length + ' 条记录');
+    var logBox = document.getElementById('logBox');
+    logBox.innerHTML = logs.map(function(l) {
+      return '<div class="log-row"><span class="log-dot ' + escHtml(l.level) + '"></span><span class="log-time">' + escHtml(l.time) + '</span><span class="log-msg">' + escHtml(l.message) + '</span></div>';
+    }).join('');
+
+    renderStats(d.recentDays || []);
+
+    document.getElementById('infoWebUrl').textContent = d.webUrl || location.origin;
+    document.getElementById('infoCfgPath').textContent = d.configPath || '-';
+    if (!settingsLoadedOnce && d.settings) {
+      settingsLoadedOnce = true;
+      fillSettingsForm(d.settings);
+      if (d.settings.themeMode && !localStorage.getItem('break_theme')) {
+        applyTheme(d.settings.themeMode);
+      }
+      if (d.settings.language && !localStorage.getItem('break_lang')) {
+        currentLang = d.settings.language === 'en' ? 'en' : 'zh';
+        applyStaticI18n();
+      }
+    }
+  }
+
+  function renderStats(days) {
+    var isEn = currentLang === 'en';
+    var totalBreaks = 0, totalWork = 0, totalRest = 0, totalSkipped = 0;
+    var maxB = 1;
+    days.forEach(function(r) {
+      totalBreaks += r.completedBreaks || 0;
+      totalWork += r.activeWorkSeconds || 0;
+      totalRest += r.totalRestSeconds || 0;
+      totalSkipped += r.skippedBreaks || 0;
+      if ((r.completedBreaks || 0) > maxB) maxB = r.completedBreaks;
+    });
+
+    document.getElementById('st7Breaks').textContent = isEn ? totalBreaks : (totalBreaks + ' 次');
+    var avg = (totalBreaks / Math.max(1, days.length)).toFixed(1);
+    document.getElementById('st7AvgWrap').innerHTML = isEn ? ('Daily avg <strong>' + avg + '</strong>') : ('日均 <strong>' + avg + '</strong> 次');
+    document.getElementById('st7Work').textContent = fmtDur(totalWork);
+    document.getElementById('st7Rest').textContent = fmtDur(totalRest);
+    var denom = totalBreaks + totalSkipped;
+    var rate = denom > 0 ? Math.round((totalBreaks / denom) * 100) : 100;
+    document.getElementById('st7Rate').textContent = rate + '%';
+
+    var wkZh = ['日', '一', '二', '三', '四', '五', '六'];
+    var wkEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    var chart = document.getElementById('weekChart');
+    chart.innerHTML = days.map(function(r, idx) {
+      var isToday = idx === days.length - 1;
+      var cnt = r.completedBreaks || 0;
+      var pct = cnt === 0 ? 7 : Math.round(18 + (cnt / maxB) * 82);
+      var dt = new Date(r.dateKey + 'T00:00:00');
+      var lbl = isToday ? t('todayTag') : (isEn ? wkEn[dt.getDay()] : ('周' + wkZh[dt.getDay()]));
+      var fillCls = cnt === 0 ? 'bar-fill zero' : (isToday ? 'bar-fill today' : 'bar-fill');
+      var valCls = isToday ? 'bar-val num today' : (cnt > 0 ? 'bar-val num active' : 'bar-val num');
+      var tipTitle = isEn
+        ? (r.dateKey + ': ' + cnt + ' breaks · Focus ' + fmtDur(r.activeWorkSeconds || 0))
+        : (r.dateKey + '：完成休息 ' + cnt + ' 次 · 专注 ' + fmtDur(r.activeWorkSeconds || 0));
+      return '<div class="bar-col" title="' + escAttr(tipTitle) + '">' +
+        '<div class="' + valCls + '">' + cnt + '</div>' +
+        '<div class="bar-track ' + (isToday ? 'today' : '') + '"><div class="' + fillCls + '" style="height:' + pct + '%"></div></div>' +
+        '<div class="bar-lbl ' + (isToday ? 'today' : '') + '">' + lbl + '</div>' +
+      '</div>';
+    }).join('');
+
+    var tbody = document.getElementById('statsTableBody');
+    var rev = days.slice().reverse();
+    tbody.innerHTML = rev.map(function(r, idx) {
+      var cnt = r.completedBreaks || 0;
+      var tag = cnt >= 6 ? ('<span class="badge b-green">' + (isEn ? 'Excellent' : '非常规律') + '</span>')
+              : cnt >= 2 ? ('<span class="badge b-cyan">' + (isEn ? 'Good Pace' : '节奏良好') + '</span>')
+              : cnt > 0  ? ('<span class="badge b-blue">' + (isEn ? 'Checked In' : '已打卡') + '</span>')
+              : ('<span class="badge b-muted">' + (isEn ? 'No Record' : '暂无记录') + '</span>');
+      return '<tr>' +
+        '<td class="num"><strong>' + escHtml(r.dateKey) + '</strong>' + (idx === 0 ? (' <span class="badge b-blue" style="margin-left:4px;">' + t('todayTag') + '</span>') : '') + '</td>' +
+        '<td class="num">' + fmtDur(r.activeWorkSeconds || 0) + '</td>' +
+        '<td class="num"><strong>' + (isEn ? cnt : (cnt + ' 次')) + '</strong></td>' +
+        '<td class="num">' + fmtDur(r.totalRestSeconds || 0) + '</td>' +
+        '<td class="num">' + (r.snoozeCount || 0) + ' / ' + (r.skippedBreaks || 0) + '</td>' +
+        '<td>' + tag + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function fillSettingsForm(s) {
+    document.getElementById('cfgWork').value = s.workMinutes;
+    document.getElementById('cfgBreak').value = s.breakMinutes;
+    document.getElementById('cfgIdlePause').value = s.idlePauseMinutes;
+    document.getElementById('cfgIdleReset').value = s.idleResetMinutes;
+    document.getElementById('cfgSnooze').value = s.snoozeMinutes;
+    document.getElementById('cfgPort').value = s.webPort || 8788;
+    document.getElementById('cfgSound').checked = !!s.soundEnabled;
+    document.getElementById('cfgAutoStart').checked = !!s.autoStart;
+    document.getElementById('cfgLockReset').checked = !!s.autoResetOnLock;
+    document.getElementById('cfgFullscreenDnd').checked = !!s.fullscreenDnd;
+    document.getElementById('cfgStartMin').checked = !!s.startMinimized;
+    updateLiveRuleBanner();
+  }
+
+  function resetDefaultSettings() {
+    fillSettingsForm({
+      workMinutes: 30, breakMinutes: 3, idlePauseMinutes: 4, idleResetMinutes: 8,
+      snoozeMinutes: 5, webPort: 8788, soundEnabled: true,
+      autoStart: document.getElementById('cfgAutoStart').checked,
+      autoResetOnLock: true, fullscreenDnd: false, startMinimized: false
+    });
+    showToast(t('toastDefaults'));
+  }
+
+  function saveSettings() {
+    var payload = {
+      workMinutes: parseInt(document.getElementById('cfgWork').value, 10) || 30,
+      breakMinutes: parseInt(document.getElementById('cfgBreak').value, 10) || 3,
+      idlePauseMinutes: parseInt(document.getElementById('cfgIdlePause').value, 10),
+      idleResetMinutes: parseInt(document.getElementById('cfgIdleReset').value, 10),
+      snoozeMinutes: parseInt(document.getElementById('cfgSnooze').value, 10) || 5,
+      webPort: parseInt(document.getElementById('cfgPort').value, 10) || 8788,
+      soundEnabled: document.getElementById('cfgSound').checked,
+      autoStart: document.getElementById('cfgAutoStart').checked,
+      autoResetOnLock: document.getElementById('cfgLockReset').checked,
+      fullscreenDnd: document.getElementById('cfgFullscreenDnd').checked,
+      startMinimized: document.getElementById('cfgStartMin').checked,
+      themeMode: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark',
+      language: currentLang
+    };
+    if (isNaN(payload.idlePauseMinutes)) payload.idlePauseMinutes = 4;
+    if (isNaN(payload.idleResetMinutes)) payload.idleResetMinutes = 8;
+
+    fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      if (res.state) renderState(res.state);
+      if (res.state && res.state.settings) fillSettingsForm(res.state.settings);
+      showToast(t('toastSaved'));
+    })
+    .catch(function() { showToast(t('toastSaveErr')); });
+  }
+
+  function doAction(name) {
+    fetch('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: name })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      if (res.state) renderState(res.state);
+      if (res.message) showToast(currentLang === 'en' ? 'Done' : res.message);
+    })
+    .catch(function() { showToast(t('toastActErr')); });
+  }
+
+  function tipCatName(item) {
+    return currentLang === 'en' ? (item.categoryEn || item.category) : item.category;
+  }
+
+  function loadTips() {
+    fetch('/api/tips')
+      .then(function(r) { return r.json(); })
+      .then(function(list) {
+        allTips = list || [];
+        renderTipPills();
+        renderTipsGrid();
+      })
+      .catch(function(){});
+  }
+
+  function renderTipPills() {
+    var cats = ['ALL'];
+    allTips.forEach(function(item) {
+      var c = tipCatName(item);
+      if (cats.indexOf(c) < 0) cats.push(c);
+    });
+    var el = document.getElementById('tipFilterPills');
+    el.innerHTML = cats.map(function(c) {
+      var active = c === selectedTipCategory ? ' active' : '';
+      var label = c === 'ALL' ? (t('allTag') + ' (' + allTips.length + ')') : c;
+      return '<button class="pill-btn' + active + '" onclick="selectTipCat(\'' + escAttr(c) + '\')">' + escHtml(label) + '</button>';
+    }).join('');
+  }
+
+  function selectTipCat(cat) {
+    selectedTipCategory = cat;
+    renderTipPills();
+    renderTipsGrid();
+  }
+
+  function renderTipsGrid() {
+    var isEn = currentLang === 'en';
+    var q = (document.getElementById('tipSearch').value || '').trim().toLowerCase();
+    var filtered = allTips.filter(function(item) {
+      var c = tipCatName(item);
+      var title = isEn ? (item.titleEn || item.title) : item.title;
+      var detail = isEn ? (item.detailEn || item.detail) : item.detail;
+      if (selectedTipCategory !== 'ALL' && c !== selectedTipCategory) return false;
+      if (q && (title + ' ' + detail + ' ' + c).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    var grid = document.getElementById('tipsGrid');
+    if (filtered.length === 0) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:28px;color:var(--muted);">' + escHtml(t('tipEmpty')) + '</div>';
+      return;
+    }
+    grid.innerHTML = filtered.map(function(item) {
+      var c = tipCatName(item);
+      var title = isEn ? (item.titleEn || item.title) : item.title;
+      var detail = isEn ? (item.detailEn || item.detail) : item.detail;
+      return '<div class="tip-box">' +
+        '<div class="tip-head"><span class="badge b-blue">' + escHtml(c) + '</span></div>' +
+        '<div class="tip-title">' + escHtml(title) + '</div>' +
+        '<div class="tip-detail">' + escHtml(detail) + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+  function escAttr(s) {
+    return String(s || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  }
+
+  function pollState() {
+    fetch('/api/state')
+      .then(function(r) { return r.json(); })
+      .then(function(d) { renderState(d); })
+      .catch(function() {
+        document.getElementById('navDot').className = 'live-dot muted';
+        document.getElementById('navClockChip').textContent = t('offlineText');
+      });
+  }
+
+  applyStaticI18n();
+  renderThemeButton();
+  loadTips();
+  pollState();
+  setInterval(pollState, 1000);
+</script>
+</body>
+</html>
