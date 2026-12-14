@@ -213,8 +213,8 @@ namespace BreakReminder
                         msg = "已结束休息，开启新一轮专注";
                         break;
                     case "preview":
-                        _engine.TriggerReminderPreview();
-                        msg = "已弹出提醒窗口预览";
+                        ShowReminderPreview();
+                        msg = "已弹出提醒窗口预览（不影响当前计时）";
                         break;
                     case "test_sound":
                         SoundService.PlayReminderChime();
@@ -294,6 +294,15 @@ namespace BreakReminder
             _reminder.SetLanguage(updated.Language);
         }
 
+        private void ShowReminderPreview()
+        {
+            if (_engine.Settings.SoundEnabled)
+            {
+                SoundService.PlayReminderChime();
+            }
+            _reminder.ShowPreview(_engine.Settings.WorkMinutes, _engine.Settings.BreakMinutes, _engine.Settings.SnoozeMinutes, TipsProvider.GetNextTip());
+        }
+
         private void OpenWebConsole()
         {
             try
@@ -323,6 +332,15 @@ namespace BreakReminder
             };
 
             _engine.ReminderTriggered += delegate(EngineSnapshot snap)
+            {
+                if (_engine.Settings.SoundEnabled)
+                {
+                    SoundService.PlayReminderChime();
+                }
+                _reminder.ShowReminder(_engine.Settings.WorkMinutes, _engine.Settings.BreakMinutes, _engine.Settings.SnoozeMinutes, _engine.CurrentTip);
+            };
+
+            _engine.ReminderRenudged += delegate(EngineSnapshot snap)
             {
                 if (_engine.Settings.SoundEnabled)
                 {
@@ -367,7 +385,7 @@ namespace BreakReminder
                 s.Language = nextLang;
                 ApplyAndPersistSettings(s);
             };
-            _dashboard.PreviewReminderRequested += delegate { _engine.TriggerReminderPreview(); };
+            _dashboard.PreviewReminderRequested += ShowReminderPreview;
             _dashboard.TestSoundRequested += delegate { SoundService.PlayReminderChime(); };
             _dashboard.OpenWebConsoleRequested += OpenWebConsole;
 
@@ -377,7 +395,7 @@ namespace BreakReminder
             _tray.TogglePauseRequested += delegate { _engine.ToggleManualPause(); };
             _tray.DndOneHourRequested += delegate { _engine.EnableTimedDnd(60); };
             _tray.ResetCycleRequested += delegate { _engine.ResetCycle(); };
-            _tray.PreviewReminderRequested += delegate { _engine.TriggerReminderPreview(); };
+            _tray.PreviewReminderRequested += ShowReminderPreview;
             _tray.AutoStartToggled += delegate(bool enable)
             {
                 AppSettings s = _engine.Settings.Clone();

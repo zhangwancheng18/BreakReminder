@@ -345,6 +345,8 @@ namespace BreakReminder.Services
             payload["workElapsedSeconds"] = snap.WorkElapsedSeconds;
             payload["workTotalSeconds"] = snap.WorkTotalSeconds;
             payload["workRemainingSeconds"] = snap.WorkRemainingSeconds;
+            payload["snoozeRemainingSeconds"] = snap.SnoozeRemainingSeconds;
+            payload["snoozeTotalSeconds"] = snap.SnoozeTotalSeconds;
             payload["restRemainingSeconds"] = snap.RestRemainingSeconds;
             payload["restTotalSeconds"] = snap.RestTotalSeconds;
             payload["dndRemainingSeconds"] = snap.DndRemainingSeconds;

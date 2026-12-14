@@ -873,6 +873,26 @@ namespace BreakReminder.UI
                 case EngineState.Working:
                     _pauseResumeBtn.Content = _isEn ? "Pause" : "暂停计时";
                     break;
+                case EngineState.Snoozing:
+                    ringBrush = _palette.RemindGradient;
+                    badgeBg = _palette.AmberSoft;
+                    badgeFg = _palette.Amber;
+                    dotBrush = _palette.Amber;
+                    badgeLabel = _isEn ? "Snoozed" : "已推迟";
+                    subLabel = _isEn ? "Snooze remaining" : "推迟后提醒";
+                    mainClock = Theme.FormatMmSs(snap.SnoozeRemainingSeconds);
+                    _pauseResumeBtn.Content = _isEn ? "Pause" : "暂停计时";
+                    break;
+                case EngineState.WaitingForReturn:
+                    ringBrush = _palette.SuccessGradient;
+                    badgeBg = _palette.EmeraldSoft;
+                    badgeFg = _palette.Emerald;
+                    dotBrush = _palette.Emerald;
+                    badgeLabel = _isEn ? "Ready" : "已就绪";
+                    subLabel = _isEn ? "Starts on return" : "回到电脑自动开始";
+                    mainClock = Theme.FormatMmSs(snap.WorkTotalSeconds);
+                    _pauseResumeBtn.Content = _isEn ? "Pause" : "暂停计时";
+                    break;
                 case EngineState.Resting:
                     ringBrush = _palette.RestGradient;
                     badgeBg = _palette.CyanSoft;
@@ -968,6 +988,19 @@ namespace BreakReminder.UI
                         ? string.Format("Next break ~{0}", nextAt.ToString("HH:mm"))
                         : string.Format("预计 {0} 提醒休息", nextAt.ToString("HH:mm"));
                 }
+            }
+            else if (snap.State == EngineState.Snoozing)
+            {
+                DateTime nextAt = DateTime.Now.AddSeconds(snap.SnoozeRemainingSeconds);
+                _idleHintText.Text = _isEn
+                    ? string.Format("Snoozed · Next reminder ~{0}", nextAt.ToString("HH:mm"))
+                    : string.Format("推迟提醒中 · 预计 {0} 再次提醒", nextAt.ToString("HH:mm"));
+            }
+            else if (snap.State == EngineState.WaitingForReturn)
+            {
+                _idleHintText.Text = _isEn
+                    ? "Break completed · Starts fresh cycle when you return"
+                    : "休息完成 · 回到电脑后自动开始新一轮计时";
             }
             else
             {

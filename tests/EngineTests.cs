@@ -61,11 +61,15 @@ namespace BreakReminder.Tests
         {
             TestDefaultsAndConfigRoundtrip();
             TestWorkCountdownTriggersReminder();
-            TestFourMinuteIdlePauseAndShortReturn();
-            TestEightMinuteIdleReset();
+            TestFourMinuteIdlePauseRollbackAndShortReturn();
+            TestEightMinuteIdleResetAndNaturalBreakCredit();
+            TestPostBreakWaitingForReturnNoInstantIdlePause();
+            TestSessionLockDuringRestPreservesAndCompletes();
             TestSessionLockResetAndPreserve();
-            TestSnoozeAndBreakCompletion();
+            TestDedicatedSnoozeStateAndBreakCompletion();
             TestSmartAutoBreakOnReminderWalkAway();
+            TestRemindingActiveRenudge();
+            TestSilentVisualSettingsUpdateNoLogSpam();
             TestFullscreenDndDeferral();
             TestTimedDndAutoResume();
 
@@ -119,74 +123,179 @@ namespace BreakReminder.Tests
             Assert(triggered == 1, "ReminderTriggered should fire once");
         }
 
-        private static void TestFourMinuteIdlePauseAndShortReturn()
+        private static void TestFourMinuteIdlePauseRollbackAndShortReturn()
         {
             FakeClock clock = new FakeClock();
             FakeActivity act = new FakeActivity();
-            AppSettings s = new AppSettings(); // IdlePause=4, IdleReset=8
+            AppSettings s = new AppSettings(); // IdlePause=4 (240s), IdleReset=8 (480s)
             BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
 
-            // Work for 10 minutes
+            // Actively work for 10 minutes (600s)
+            act.IdleSeconds = 0;
             AdvanceTicks(engine, clock, 600);
-            Assert(engine.GetSnapshot().WorkElapsedSeconds == 600, "Worked 600s");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 600, "Worked 600s actively");
+            Assert(engine.GetSnapshot().TodayStats.ActiveWorkSeconds == 600, "ActiveWorkSeconds is 600s");
 
-            // Idle for 3m59s (239s) -> still Working
-            act.IdleSeconds = 239;
-            AdvanceTicks(engine, clock, 1);
+            // User stops touching keyboard/mouse; idle grows from 1s to 239s (still Working)
+            for (int sec = 1; sec <= 239; sec++)
+            {
+                act.IdleSeconds = sec;
+                AdvanceTicks(engine, clock, 1);
+            }
             Assert(engine.State == EngineState.Working, "Should not pause at 239s idle");
 
-            // Idle reaches 4 minutes (240s) -> IdlePaused
+            // Idle reaches 240s (4 minutes) -> IdlePaused AND rolls back the 240s of idle
             act.IdleSeconds = 240;
             AdvanceTicks(engine, clock, 1);
             Assert(engine.State == EngineState.IdlePaused, "Should pause at 4 minutes (240s) idle");
 
-            int pausedAt = engine.GetSnapshot().WorkElapsedSeconds;
+            EngineSnapshot pausedSnap = engine.GetSnapshot();
+            Assert(pausedSnap.WorkElapsedSeconds == 600, "WorkElapsed rolled back by 240s to true active 600s");
+            Assert(pausedSnap.TodayStats.ActiveWorkSeconds == 600, "ActiveWorkSeconds rolled back by 240s to 600s");
 
             // Stay idle until 6 minutes (360s < 480s reset threshold)
             act.IdleSeconds = 360;
             AdvanceTicks(engine, clock, 10);
             Assert(engine.State == EngineState.IdlePaused, "Still idle paused at 6 min");
-            Assert(engine.GetSnapshot().WorkElapsedSeconds == pausedAt, "Elapsed should freeze while paused");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 600, "Elapsed freezes while paused");
 
-            // Return to computer -> resumes from pausedAt without reset
+            // Return to computer -> resumes from 600s without reset
             act.IdleSeconds = 0;
             AdvanceTicks(engine, clock, 1);
             Assert(engine.State == EngineState.Working, "Resumes working when user returns");
-            Assert(engine.GetSnapshot().WorkElapsedSeconds == pausedAt, "Elapsed preserved on short return");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 600, "Elapsed preserved on short return");
         }
 
-        private static void TestEightMinuteIdleReset()
+        private static void TestEightMinuteIdleResetAndNaturalBreakCredit()
+        {
+            // Case 1: Worked < 50% (400s < 900s) -> 8 min idle resets WITHOUT crediting a break
+            FakeClock clock1 = new FakeClock();
+            FakeActivity act1 = new FakeActivity();
+            AppSettings s1 = new AppSettings(); // Work=30 (1800s), Break=3, IdlePause=4, IdleReset=8
+            BreakEngine eng1 = new BreakEngine(s1, new StatsStore(), act1, clock1, false);
+
+            AdvanceTicks(eng1, clock1, 400);
+            for (int sec = 1; sec <= 240; sec++)
+            {
+                act1.IdleSeconds = sec;
+                AdvanceTicks(eng1, clock1, 1);
+            }
+            Assert(eng1.State == EngineState.IdlePaused, "Case 1 paused at 4 min idle");
+
+            act1.IdleSeconds = 480;
+            AdvanceTicks(eng1, clock1, 1);
+            Assert(eng1.GetSnapshot().WorkElapsedSeconds == 0, "Case 1 resets to 0 at 8 min idle");
+            Assert(eng1.GetSnapshot().TodayStats.CompletedBreaks == 0, "Case 1 (<50% work) should not credit break");
+
+            // Case 2: Worked >= 50% (1000s >= 900s) -> 8 min idle resets AND credits natural break
+            FakeClock clock2 = new FakeClock();
+            FakeActivity act2 = new FakeActivity();
+            AppSettings s2 = new AppSettings();
+            BreakEngine eng2 = new BreakEngine(s2, new StatsStore(), act2, clock2, false);
+
+            AdvanceTicks(eng2, clock2, 1000);
+            for (int sec = 1; sec <= 240; sec++)
+            {
+                act2.IdleSeconds = sec;
+                AdvanceTicks(eng2, clock2, 1);
+            }
+            Assert(eng2.State == EngineState.IdlePaused, "Case 2 paused at 4 min idle");
+
+            act2.IdleSeconds = 480;
+            AdvanceTicks(eng2, clock2, 1);
+            Assert(eng2.GetSnapshot().WorkElapsedSeconds == 0, "Case 2 resets to 0 at 8 min idle");
+            Assert(eng2.GetSnapshot().TodayStats.CompletedBreaks == 1, "Case 2 (>=50% work) credits natural break");
+
+            // User returns
+            act2.IdleSeconds = 0;
+            AdvanceTicks(eng2, clock2, 1);
+            Assert(eng2.State == EngineState.Working, "Back to working after idle reset");
+            Assert(eng2.GetSnapshot().WorkElapsedSeconds == 0, "Starts fresh cycle at 0");
+        }
+
+        private static void TestPostBreakWaitingForReturnNoInstantIdlePause()
         {
             FakeClock clock = new FakeClock();
             FakeActivity act = new FakeActivity();
-            AppSettings s = new AppSettings(); // IdlePause=4, IdleReset=8
+            AppSettings s = new AppSettings(); // Work=24, Break=4, IdlePause=4, IdleReset=8
+            s.WorkMinutes = 24;
+            s.BreakMinutes = 4;
+            s.IdlePauseMinutes = 4;
+            s.IdleResetMinutes = 8;
             BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
 
-            AdvanceTicks(engine, clock, 900);
-            act.IdleSeconds = 240;
-            AdvanceTicks(engine, clock, 1);
-            Assert(engine.State == EngineState.IdlePaused, "Paused at 4 min idle");
+            engine.StartBreakNow();
+            Assert(engine.State == EngineState.Resting, "Started 4m break");
 
-            // Idle hits 8 minutes (480s) -> auto reset
-            act.IdleSeconds = 480;
-            AdvanceTicks(engine, clock, 1);
-            Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "WorkElapsed resets to 0 at 8 min idle");
+            // User actually walks away during the 4m break -> idle grows to 240s by break end
+            for (int sec = 1; sec <= 240; sec++)
+            {
+                act.IdleSeconds = sec;
+                AdvanceTicks(engine, clock, 1);
+            }
 
-            // User returns
+            Assert(engine.State == EngineState.WaitingForReturn, "After break while away, must enter WaitingForReturn (NOT IdlePaused)");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "Break counted once");
+            int logsAfterBreak = engine.GetRecentLogs().Count;
+
+            // User stays away another 6 minutes (idle reaches 600s > 480s) -> stays WaitingForReturn with NO spurious logs
+            act.IdleSeconds = 600;
+            AdvanceTicks(engine, clock, 10);
+            Assert(engine.State == EngineState.WaitingForReturn, "Stays WaitingForReturn while still away");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "WorkElapsed remains 0 while waiting");
+            Assert(engine.GetRecentLogs().Count == logsAfterBreak, "No spurious idle pause/reset log spam while waiting");
+
+            // User finally sits back down and moves mouse -> transitions cleanly to Working
             act.IdleSeconds = 0;
             AdvanceTicks(engine, clock, 1);
-            Assert(engine.State == EngineState.Working, "Back to working");
-            Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "Starts fresh cycle at 0");
+            Assert(engine.State == EngineState.Working, "Starts Working cleanly upon return");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "Fresh cycle starts at 0");
+        }
+
+        private static void TestSessionLockDuringRestPreservesAndCompletes()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings(); // Break=4 min (240s)
+            s.BreakMinutes = 4;
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            int reminded = 0;
+            int completed = 0;
+            engine.ReminderTriggered += delegate { reminded++; };
+            engine.BreakCompleted += delegate { completed++; };
+
+            engine.StartBreakNow();
+            AdvanceTicks(engine, clock, 10); // 230s remaining
+            Assert(engine.GetSnapshot().RestRemainingSeconds == 230, "230s rest remaining before lock");
+
+            // User hits Win+L briefly (20s) then unlocks -> MUST stay Resting with 210s left and NOT pop reminder
+            engine.OnSessionLocked();
+            Assert(engine.State == EngineState.Resting, "Remains Resting while screen locked");
+            clock.AdvanceSeconds(20);
+            engine.OnSessionUnlocked();
+            Assert(engine.State == EngineState.Resting, "Still Resting after short unlock");
+            Assert(engine.GetSnapshot().RestRemainingSeconds == 210, "Deducted 20s locked rest time -> 210s left");
+            Assert(reminded == 0, "Must NOT re-pop reminder on unlock during rest");
+
+            // User locks again for 250s (>= 210s remaining) -> unlocks and completes break!
+            engine.OnSessionLocked();
+            clock.AdvanceSeconds(250);
+            engine.OnSessionUnlocked();
+            Assert(engine.State == EngineState.Working, "Break completed on unlock -> Working");
+            Assert(completed == 1, "BreakCompleted fired once");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "CompletedBreaks == 1");
+            Assert(reminded == 0, "Still no spurious reminder popup");
         }
 
         private static void TestSessionLockResetAndPreserve()
         {
             FakeClock clock = new FakeClock();
             FakeActivity act = new FakeActivity();
-            AppSettings s = new AppSettings(); // Break=3 min
+            AppSettings s = new AppSettings(); // Work=30m (1800s), Break=3m (180s)
             BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
 
-            AdvanceTicks(engine, clock, 1000);
+            AdvanceTicks(engine, clock, 1000); // > 50% of 1800s
             engine.OnSessionLocked();
             Assert(engine.State == EngineState.LockPaused, "State is LockPaused");
 
@@ -195,16 +304,18 @@ namespace BreakReminder.Tests
             engine.OnSessionUnlocked();
             Assert(engine.State == EngineState.Working, "Unlocked resumes working");
             Assert(engine.GetSnapshot().WorkElapsedSeconds == 1000, "Short lock preserves elapsed");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 0, "Short lock does not credit break");
 
-            // Long lock: 200s (>= 180s break) -> should reset
+            // Long lock: 200s (>= 180s break) -> resets AND credits natural break because worked >= 50%
             engine.OnSessionLocked();
             clock.AdvanceSeconds(200);
             engine.OnSessionUnlocked();
             Assert(engine.State == EngineState.Working, "Long lock unlocks to working");
             Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "Long lock resets work elapsed");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "Long lock after >=50% work credits natural break");
         }
 
-        private static void TestSnoozeAndBreakCompletion()
+        private static void TestDedicatedSnoozeStateAndBreakCompletion()
         {
             FakeClock clock = new FakeClock();
             FakeActivity act = new FakeActivity();
@@ -218,8 +329,9 @@ namespace BreakReminder.Tests
             Assert(engine.State == EngineState.Reminding, "Reminding at 30m");
 
             engine.Snooze();
-            Assert(engine.State == EngineState.Working, "Snooze returns to Working");
-            Assert(engine.GetSnapshot().WorkRemainingSeconds == 300, "Snooze leaves 5m remaining");
+            Assert(engine.State == EngineState.Snoozing, "Snooze enters dedicated Snoozing state");
+            Assert(engine.GetSnapshot().SnoozeRemainingSeconds == 300, "Snooze remaining is 300s");
+            Assert(engine.GetSnapshot().WorkRemainingSeconds == 300, "WorkRemainingSeconds proxies snooze remaining");
             Assert(engine.GetSnapshot().TodayStats.SnoozeCount == 1, "SnoozeCount incremented");
 
             AdvanceTicks(engine, clock, 300);
@@ -228,8 +340,10 @@ namespace BreakReminder.Tests
             engine.StartBreakNow();
             Assert(engine.State == EngineState.Resting, "Starts resting");
 
+            // User is actively present at end of break (idle = 0) -> returns directly to Working
+            act.IdleSeconds = 0;
             AdvanceTicks(engine, clock, 180);
-            Assert(engine.State == EngineState.Working, "Returns to Working after 3m rest");
+            Assert(engine.State == EngineState.Working, "Returns to Working when present at break end");
             Assert(completed == 1, "BreakCompleted fired");
             Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "CompletedBreaks incremented");
             Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "WorkElapsed reset after break");
@@ -252,8 +366,54 @@ namespace BreakReminder.Tests
             act.IdleSeconds = 180;
             AdvanceTicks(engine, clock, 1);
             Assert(dismissed == 1, "Auto-dismissed reminder after full break idle");
+            Assert(engine.State == EngineState.WaitingForReturn, "Transitions to WaitingForReturn after auto-break");
             Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "Credited completed break automatically");
             Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "WorkElapsed reset automatically");
+        }
+
+        private static void TestRemindingActiveRenudge()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings(); // Snooze=5m (300s)
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            int renudged = 0;
+            engine.ReminderRenudged += delegate { renudged++; };
+
+            AdvanceTicks(engine, clock, 1800);
+            Assert(engine.State == EngineState.Reminding, "Reminding");
+
+            // User ignores popup and keeps typing actively for 5 minutes (300s)
+            act.IdleSeconds = 0;
+            AdvanceTicks(engine, clock, 299);
+            Assert(renudged == 0, "No re-nudge before snooze interval");
+
+            AdvanceTicks(engine, clock, 1);
+            Assert(renudged == 1, "ReminderRenudged fires after snooze interval of active use");
+        }
+
+        private static void TestSilentVisualSettingsUpdateNoLogSpam()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings();
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            int initialLogs = engine.GetRecentLogs().Count;
+
+            // Change only ThemeMode and Language -> must NOT add a log entry
+            AppSettings visualOnly = s.Clone();
+            visualOnly.ThemeMode = "dark";
+            visualOnly.Language = "en";
+            engine.UpdateSettings(visualOnly);
+            Assert(engine.GetRecentLogs().Count == initialLogs, "Theme/Language toggle should not spam settings logs");
+
+            // Change WorkMinutes -> MUST add a log entry
+            AppSettings timingChange = visualOnly.Clone();
+            timingChange.WorkMinutes = 25;
+            engine.UpdateSettings(timingChange);
+            Assert(engine.GetRecentLogs().Count == initialLogs + 1, "Timing change should log settings update");
         }
 
         private static void TestFullscreenDndDeferral()

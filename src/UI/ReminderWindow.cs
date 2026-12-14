@@ -23,6 +23,7 @@ namespace BreakReminder.UI
         private PopupMode _mode;
         private ThemePalette _palette;
         private bool _isEn;
+        private bool _isPreviewMode;
         private HealthTip _currentTip;
         private readonly DispatcherTimer _autoCloseTimer;
 
@@ -293,7 +294,11 @@ namespace BreakReminder.UI
 
             _startBreakBtn = Theme.CreatePillButton("开始休息（3 分钟）", _palette.PrimaryGradient, Brushes.White, _palette.AccentHover, 44, 14.5, 20, 10);
             _startBreakBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _startBreakBtn.Click += delegate { if (StartBreakClicked != null) StartBreakClicked(); };
+            _startBreakBtn.Click += delegate
+            {
+                if (_isPreviewMode) { HideSmooth(); return; }
+                if (StartBreakClicked != null) StartBreakClicked();
+            };
             _remindingPanel.Children.Add(_startBreakBtn);
 
             Grid secondaryRow = new Grid();
@@ -303,12 +308,20 @@ namespace BreakReminder.UI
             secondaryRow.ColumnDefinitions.Add(new ColumnDefinition());
 
             _snoozeBtn = Theme.CreatePillButton("推迟 5 分钟", _palette.BgSubtle, _palette.TextPrimary, _palette.BgHover, 38, 13, 12, 9);
-            _snoozeBtn.Click += delegate { if (SnoozeClicked != null) SnoozeClicked(); };
+            _snoozeBtn.Click += delegate
+            {
+                if (_isPreviewMode) { HideSmooth(); return; }
+                if (SnoozeClicked != null) SnoozeClicked();
+            };
             Grid.SetColumn(_snoozeBtn, 0);
             secondaryRow.Children.Add(_snoozeBtn);
 
             _skipBtn = Theme.CreatePillButton("跳过本次", _palette.BgSubtle, _palette.TextSecondary, _palette.BgHover, 38, 13, 12, 9);
-            _skipBtn.Click += delegate { if (SkipClicked != null) SkipClicked(); };
+            _skipBtn.Click += delegate
+            {
+                if (_isPreviewMode) { HideSmooth(); return; }
+                if (SkipClicked != null) SkipClicked();
+            };
             Grid.SetColumn(_skipBtn, 2);
             secondaryRow.Children.Add(_skipBtn);
 
@@ -421,9 +434,42 @@ namespace BreakReminder.UI
             _tipDetailText.Text = _currentTip.GetDetail(_isEn);
         }
 
+        public void ShowPreview(int workMinutes, int breakMinutes, int snoozeMinutes, HealthTip tip)
+        {
+            _autoCloseTimer.Stop();
+            _isPreviewMode = true;
+            _mode = PopupMode.Reminding;
+            _currentTip = tip != null ? tip : TipsProvider.GetNextTip();
+            RenderTip();
+            ApplyModeAccents();
+            ApplyLanguageText();
+
+            _badgeText.Text = _isEn
+                ? string.Format("Preview · Every {0} min focus", workMinutes)
+                : string.Format("预览模式 · 每专注 {0} 分钟提醒", workMinutes);
+            _titleText.Text = _isEn ? "Time to stand up and move" : "该起来走走了，活动一下吧";
+            _startBreakBtn.Content = _isEn
+                ? string.Format("Close Preview (Break: {0} min)", breakMinutes)
+                : string.Format("关闭预览（休息时长 {0} 分钟）", breakMinutes);
+            _snoozeBtn.Content = _isEn
+                ? string.Format("Snooze {0} min", snoozeMinutes)
+                : string.Format("推迟 {0} 分钟", snoozeMinutes);
+            _autoHint.Text = _isEn
+                ? "Preview mode: clicking any button closes this card without affecting your timer or stats"
+                : "预览模式：点击任意按钮仅关闭预览，不会影响当前专注计时与统计";
+
+            _remindingPanel.Visibility = Visibility.Visible;
+            _restingPanel.Visibility = Visibility.Collapsed;
+            _completedPanel.Visibility = Visibility.Collapsed;
+            _tipCard.Visibility = Visibility.Visible;
+
+            ShowCenteredNoActivate();
+        }
+
         public void ShowReminder(int workMinutes, int breakMinutes, int snoozeMinutes, HealthTip tip)
         {
             _autoCloseTimer.Stop();
+            _isPreviewMode = false;
             _mode = PopupMode.Reminding;
             _currentTip = tip != null ? tip : TipsProvider.GetNextTip();
             RenderTip();
@@ -452,6 +498,7 @@ namespace BreakReminder.UI
         public void ShowResting(EngineSnapshot snap, HealthTip tip)
         {
             _autoCloseTimer.Stop();
+            _isPreviewMode = false;
             bool wasResting = (_mode == PopupMode.Resting && IsVisible);
             _mode = PopupMode.Resting;
             ApplyModeAccents();
@@ -488,6 +535,7 @@ namespace BreakReminder.UI
 
         public void ShowBreakCompleted(int completedToday)
         {
+            _isPreviewMode = false;
             _mode = PopupMode.Completed;
             ApplyModeAccents();
             ApplyLanguageText();

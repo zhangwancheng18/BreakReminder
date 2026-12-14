@@ -1046,6 +1046,8 @@
     var isEn = currentLang === 'en';
     switch (st) {
       case 'Working': return { label: isEn ? 'Focusing' : '专注工作中', short: isEn ? 'Focus' : '专注中', badge: 'b-blue', dot: '', grad: ['#4f46e5', '#0ea5e9'] };
+      case 'Snoozing': return { label: isEn ? 'Snoozed' : '推迟提醒中', short: isEn ? 'Snoozed' : '已推迟', badge: 'b-yellow', dot: 'warn', grad: ['#d97706', '#f59e0b'] };
+      case 'WaitingForReturn': return { label: isEn ? 'Ready · Waiting' : '已就绪 · 等待回来', short: isEn ? 'Ready' : '已就绪', badge: 'b-green', dot: '', grad: ['#10b981', '#0ea5e9'] };
       case 'Resting': return { label: isEn ? 'Resting Now' : '正在休息中', short: isEn ? 'Rest' : '休息中', badge: 'b-cyan', dot: 'cyan', grad: ['#0284c7', '#10b981'] };
       case 'Reminding': return { label: isEn ? 'Break Time!' : '到点请休息', short: isEn ? 'Break' : '该休息啦', badge: 'b-yellow', dot: 'warn', grad: ['#d97706', '#f97316'] };
       case 'IdlePaused': return { label: isEn ? 'Idle Paused' : '无操作已暂停', short: isEn ? 'Idle' : '已自动暂停', badge: 'b-muted', dot: 'muted', grad: ['#64748b', '#94a3b8'] };
@@ -1075,9 +1077,11 @@
 
     var etaStr = fmtClockAt(d.workRemainingSeconds);
     document.getElementById('kpiState').textContent = meta.short;
-    document.getElementById('kpiStateSub').textContent = d.state === 'Working'
-      ? (isEn ? ('Next break ~' + etaStr) : ('预计 ' + etaStr + ' 提醒休息'))
-      : (isEn ? meta.label : (d.statusMessage || ''));
+    document.getElementById('kpiStateSub').textContent =
+      d.state === 'Working' ? (isEn ? ('Next break ~' + etaStr) : ('预计 ' + etaStr + ' 提醒休息')) :
+      d.state === 'Snoozing' ? (isEn ? ('Remind again ~' + etaStr) : ('预计 ' + etaStr + ' 再次提醒')) :
+      d.state === 'WaitingForReturn' ? (isEn ? 'Auto-starts when you return' : '回到电脑后自动开始新一轮') :
+      (isEn ? meta.label : (d.statusMessage || ''));
     document.getElementById('kpiCycleBadge').textContent = cfg.workMinutes + 'm / ' + cfg.breakMinutes + 'm';
 
     document.getElementById('kpiBreaks').textContent = today.completedBreaks || 0;
@@ -1118,6 +1122,8 @@
     document.getElementById('heroClock').textContent = clockStr;
     document.getElementById('heroClockSub').textContent =
       d.state === 'Resting' ? (isEn ? 'Break remaining' : '剩余休息时间') :
+      d.state === 'Snoozing' ? (isEn ? 'Snooze remaining' : '推迟后再次提醒') :
+      d.state === 'WaitingForReturn' ? (isEn ? 'Auto-starts on return' : '回到电脑后自动开始') :
       d.state === 'TimedDnd' ? (isEn ? 'DND remaining' : '免打扰剩余') :
       d.state === 'Reminding' ? (isEn ? 'Stand up & stretch' : '请起身活动一下') :
       (isEn ? 'Until next break' : '距离下次起身休息');
@@ -1130,6 +1136,22 @@
       document.getElementById('cycleNextEta').innerHTML = isEn
         ? ('Ends ~<strong>' + fmtClockAt(d.restRemainingSeconds) + '</strong>')
         : ('预计 <strong>' + fmtClockAt(d.restRemainingSeconds) + '</strong> 结束');
+    } else if (d.state === 'Snoozing') {
+      var snTotal = d.snoozeTotalSeconds || (cfg.snoozeMinutes || 5) * 60;
+      var snDone = Math.max(0, snTotal - (d.snoozeRemainingSeconds || d.workRemainingSeconds || 0));
+      document.getElementById('cycleElapsedText').innerHTML = isEn
+        ? ('Snooze <strong>' + fmtMmSs(snDone) + '</strong> / ' + fmtMmSs(snTotal) + ' (' + pctDone + '%)')
+        : ('推迟倒计时 <strong>' + fmtMmSs(snDone) + '</strong> / ' + fmtMmSs(snTotal) + ' (' + pctDone + '%)');
+      document.getElementById('cycleNextEta').innerHTML = isEn
+        ? ('Reminds ~<strong>' + etaStr + '</strong>')
+        : ('预计 <strong>' + etaStr + '</strong> 再次提醒');
+    } else if (d.state === 'WaitingForReturn') {
+      document.getElementById('cycleElapsedText').innerHTML = isEn
+        ? ('Fresh cycle ready (<strong>' + fmtMmSs(d.workTotalSeconds) + '</strong>)')
+        : ('新一轮已就绪 (<strong>' + fmtMmSs(d.workTotalSeconds) + '</strong>)');
+      document.getElementById('cycleNextEta').innerHTML = isEn
+        ? '<strong>Waiting for keyboard/mouse</strong>'
+        : '<strong>等待回到电脑</strong>';
     } else {
       document.getElementById('cycleElapsedText').innerHTML = isEn
         ? ('Elapsed <strong>' + fmtMmSs(d.workElapsedSeconds) + '</strong> / ' + fmtMmSs(d.workTotalSeconds) + ' (' + pctDone + '%)')

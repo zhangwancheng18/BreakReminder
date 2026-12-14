@@ -162,6 +162,22 @@ namespace BreakReminder.UI
                         : string.Format("轻息 - 距下次休息 {0}\n今日已休息 {1} 次", Theme.FormatMmSs(snap.WorkRemainingSeconds), breaksToday);
                     _pauseItem.Text = _isEn ? "Pause Timer" : "暂停计时";
                     break;
+                case EngineState.Snoozing:
+                    shortStatus = _isEn
+                        ? string.Format("Snoozed · {0} left", Theme.FormatMmSs(snap.SnoozeRemainingSeconds))
+                        : string.Format("已推迟 · 剩 {0}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds));
+                    tooltip = _isEn
+                        ? string.Format("BreakReminder - Snoozed {0}\nBreaks today: {1}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds), breaksToday)
+                        : string.Format("轻息 - 推迟提醒剩余 {0}\n今日已休息 {1} 次", Theme.FormatMmSs(snap.SnoozeRemainingSeconds), breaksToday);
+                    _pauseItem.Text = _isEn ? "Pause Timer" : "暂停计时";
+                    break;
+                case EngineState.WaitingForReturn:
+                    shortStatus = _isEn ? "Ready · Starts on return" : "已就绪 · 回来后开始";
+                    tooltip = _isEn
+                        ? string.Format("BreakReminder - Ready for next cycle\nBreaks today: {0}", breaksToday)
+                        : string.Format("轻息 - 休息完毕，回到电脑自动开始\n今日已休息 {0} 次", breaksToday);
+                    _pauseItem.Text = _isEn ? "Pause Timer" : "暂停计时";
+                    break;
                 case EngineState.Resting:
                     shortStatus = _isEn
                         ? string.Format("Resting · {0} left", Theme.FormatMmSs(snap.RestRemainingSeconds))
@@ -246,6 +262,11 @@ namespace BreakReminder.UI
                     bgA = Color.FromArgb(255, 14, 165, 233);
                     bgB = Color.FromArgb(255, 16, 185, 129);
                     break;
+                case EngineState.WaitingForReturn:
+                    bgA = Color.FromArgb(255, 16, 185, 129);
+                    bgB = Color.FromArgb(255, 20, 184, 166);
+                    break;
+                case EngineState.Snoozing:
                 case EngineState.Reminding:
                 case EngineState.FullscreenDeferred:
                     bgA = Color.FromArgb(255, 245, 158, 11);
@@ -264,7 +285,7 @@ namespace BreakReminder.UI
                     break;
             }
 
-            bool isPaused = state == EngineState.ManualPaused || state == EngineState.IdlePaused || state == EngineState.TimedDnd;
+            bool isPaused = state == EngineState.ManualPaused || state == EngineState.IdlePaused || state == EngineState.TimedDnd || state == EngineState.LockPaused;
             Icon newIcon = RenderTrayIcon(bgA, bgB, progress, isPaused);
             Icon oldIcon = _currentIcon;
             _currentIcon = newIcon;
