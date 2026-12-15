@@ -329,6 +329,10 @@ namespace BreakReminder
                 {
                     _reminder.ShowResting(snap, _engine.CurrentTip);
                 }
+                else if (snap.State != EngineState.Reminding)
+                {
+                    _reminder.HideIfStale();
+                }
             };
 
             _engine.ReminderTriggered += delegate(EngineSnapshot snap)

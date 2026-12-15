@@ -571,6 +571,14 @@ namespace BreakReminder.UI
             Hide();
         }
 
+        public void HideIfStale()
+        {
+            if (!IsVisible) return;
+            if (_isPreviewMode) return;
+            if (_mode == PopupMode.Completed) return;
+            HideSmooth();
+        }
+
         private void ShowCenteredNoActivate()
         {
             Opacity = 0.0;
