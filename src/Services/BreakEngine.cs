@@ -275,7 +275,10 @@ namespace BreakReminder.Services
 
             if (wallGap > 30.0)
             {
-                HandleWallClockJump(wallGap);
+                if (HandleWallClockJump(wallGap))
+                {
+                    return;
+                }
             }
 
             _currentIdleSeconds = _activity.GetIdleSeconds();
@@ -290,6 +293,11 @@ namespace BreakReminder.Services
                     if (idlePauseThreshold > 0 && _currentIdleSeconds >= idlePauseThreshold)
                     {
                         EnterIdlePaused(EngineState.Working, idlePauseThreshold, idleResetThreshold, workTotal);
+                        return;
+                    }
+                    if (idlePauseThreshold == 0 && idleResetThreshold > 0 && _currentIdleSeconds >= idleResetThreshold)
+                    {
+                        EnterIdlePaused(EngineState.Working, 0, idleResetThreshold, workTotal);
                         return;
                     }
 
@@ -337,6 +345,11 @@ namespace BreakReminder.Services
                     if (idlePauseThreshold > 0 && _currentIdleSeconds >= idlePauseThreshold)
                     {
                         EnterIdlePaused(EngineState.Snoozing, idlePauseThreshold, idleResetThreshold, workTotal);
+                        return;
+                    }
+                    if (idlePauseThreshold == 0 && idleResetThreshold > 0 && _currentIdleSeconds >= idleResetThreshold)
+                    {
+                        EnterIdlePaused(EngineState.Snoozing, 0, idleResetThreshold, workTotal);
                         return;
                     }
 
@@ -708,8 +721,14 @@ namespace BreakReminder.Services
             _idleAlreadyResetThisPause = true;
         }
 
-        private void HandleWallClockJump(double gapSeconds)
+        private bool HandleWallClockJump(double gapSeconds)
         {
+            // When already locked, let OnSessionUnlocked compute the full locked duration cleanly (prevents double credit)
+            if (_state == EngineState.LockPaused || _lockedWhileResting)
+            {
+                return false;
+            }
+
             if (_state == EngineState.Resting)
             {
                 int restCredit = Math.Min(_restRemainingSeconds, (int)gapSeconds);
@@ -720,12 +739,14 @@ namespace BreakReminder.Services
                 {
                     _currentIdleSeconds = 0; // Just woke up
                     CompleteBreakInternal(today);
+                    return true;
                 }
-                return;
+                return false;
             }
 
             if (_settings.AutoResetOnLock && gapSeconds >= _settings.BreakMinutes * 60)
             {
+                bool didChange = false;
                 if (_workElapsedSeconds > 0 || _state == EngineState.Reminding || _state == EngineState.Snoozing)
                 {
                     int workTotal = _settings.WorkMinutes * 60;
@@ -740,13 +761,21 @@ namespace BreakReminder.Services
                     _snoozeRemainingSeconds = 0;
                     _activeSecondsThisStretch = 0; _uncreditedIdleTicks = 0;
                     AddLog("INFO", string.Format("检测到休眠离开 {0} 分钟，已重置本轮计时", (int)(gapSeconds / 60)));
+                    didChange = true;
                 }
                 if (_state == EngineState.Reminding || _state == EngineState.FullscreenDeferred || _state == EngineState.Snoozing)
                 {
                     _state = EngineState.Working;
                     RaiseReminderDismissed();
+                    didChange = true;
+                }
+                if (didChange)
+                {
+                    RaiseStateUpdated();
+                    return true;
                 }
             }
+            return false;
         }
 
         private void TriggerReminder()
@@ -764,6 +793,8 @@ namespace BreakReminder.Services
 
         public void StartBreakNow()
         {
+            if (_state == EngineState.Resting) return;
+
             _currentTip = TipsProvider.GetNextTip();
             _workElapsedSeconds = 0;
             _activeSecondsThisStretch = 0; _uncreditedIdleTicks = 0;
@@ -780,6 +811,8 @@ namespace BreakReminder.Services
 
         public void Snooze()
         {
+            if (_state != EngineState.Reminding && _state != EngineState.FullscreenDeferred) return;
+
             DayRecord today = _stats.GetOrCreateToday(_clock.LocalNow);
             today.SnoozeCount++;
             SaveStatsIfEnabled();
@@ -798,6 +831,8 @@ namespace BreakReminder.Services
 
         public void SkipBreak()
         {
+            if (_state != EngineState.Reminding && _state != EngineState.Snoozing && _state != EngineState.FullscreenDeferred) return;
+
             DayRecord today = _stats.GetOrCreateToday(_clock.LocalNow);
             today.SkippedBreaks++;
             SaveStatsIfEnabled();
@@ -900,6 +935,12 @@ namespace BreakReminder.Services
 
         public void OnSessionLocked()
         {
+            // Idempotent: if already locked (e.g., Win+L followed by Windows Sleep), preserve original lock timestamp
+            if (_state == EngineState.LockPaused || (_state == EngineState.Resting && _lockedWhileResting))
+            {
+                return;
+            }
+
             _lockStartedUtc = _clock.UtcNow;
 
             // Keep Resting alive across Win+L lock! Users naturally lock their PC before walking away for a break.

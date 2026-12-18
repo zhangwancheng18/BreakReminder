@@ -21,6 +21,7 @@ namespace BreakReminder.UI
         private bool _isEn;
         private bool _allowClose;
         private bool _showingOverview;
+        private string _lastChartSignature;
 
         private readonly List<Border> _cards = new List<Border>();
         private readonly List<TextBlock> _primaryTexts = new List<TextBlock>();
@@ -453,7 +454,17 @@ namespace BreakReminder.UI
 
             _breakNowBtn = Theme.CreatePillButton("立即起来休息", _palette.PrimaryGradient, Brushes.White, _palette.AccentHover, 38, 13.5, 18, 10);
             _breakNowBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
-            _breakNowBtn.Click += delegate { _engine.StartBreakNow(); };
+            _breakNowBtn.Click += delegate
+            {
+                if (_engine.State == EngineState.Resting)
+                {
+                    _engine.EndBreakEarly();
+                }
+                else
+                {
+                    _engine.StartBreakNow();
+                }
+            };
             timerBody.Children.Add(_breakNowBtn);
 
             Grid actionRow = new Grid();
@@ -972,6 +983,9 @@ namespace BreakReminder.UI
             _stateBadgeText.Text = badgeLabel;
             _bigTimerText.Text = mainClock;
             _statusSubtitleText.Text = subLabel;
+            _breakNowBtn.Content = (snap.State == EngineState.Resting)
+                ? (_isEn ? "End Break Early" : "提前结束休息")
+                : (_isEn ? "Take a Break Now" : "立即起来休息");
 
             if (snap.State == EngineState.Working)
             {
@@ -1029,6 +1043,22 @@ namespace BreakReminder.UI
         private void RenderWeekChart()
         {
             List<DayRecord> recent = _engine.Stats.GetRecentDays(7, DateTime.Now);
+
+            System.Text.StringBuilder sig = new System.Text.StringBuilder();
+            sig.Append(_isEn ? "en|" : "zh|").Append(_palette.IsDark ? "d|" : "l|");
+            for (int i = 0; i < recent.Count; i++)
+            {
+                sig.Append(recent[i].DateKey).Append(':')
+                   .Append(recent[i].CompletedBreaks).Append(':')
+                   .Append(recent[i].ActiveWorkSeconds / 60).Append(';');
+            }
+            string currentSig = sig.ToString();
+            if (currentSig == _lastChartSignature)
+            {
+                return;
+            }
+            _lastChartSignature = currentSig;
+
             _weekChartGrid.Children.Clear();
             _weekChartGrid.ColumnDefinitions.Clear();
 

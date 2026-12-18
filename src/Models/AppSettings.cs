@@ -194,7 +194,10 @@ namespace BreakReminder.Models
             using (MemoryStream ms = new MemoryStream())
             {
                 ser.WriteObject(ms, this);
-                File.WriteAllBytes(path, ms.ToArray());
+                string tmpPath = path + ".tmp";
+                File.WriteAllBytes(tmpPath, ms.ToArray());
+                File.Copy(tmpPath, path, true);
+                try { File.Delete(tmpPath); } catch { }
             }
         }
     }

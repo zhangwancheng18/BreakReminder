@@ -902,6 +902,8 @@
 
   var currentLang = localStorage.getItem('break_lang') === 'en' ? 'en' : 'zh';
   var lastState = null;
+  var lastLogsSig = '';
+  var lastStatsSig = '';
   var allTips = [];
   var selectedTipCategory = 'ALL';
   var settingsLoadedOnce = false;
@@ -1187,12 +1189,23 @@
 
     var logs = d.logs || [];
     document.getElementById('logCount').textContent = isEn ? (logs.length + ' events') : (logs.length + ' 条记录');
-    var logBox = document.getElementById('logBox');
-    logBox.innerHTML = logs.map(function(l) {
-      return '<div class="log-row"><span class="log-dot ' + escHtml(l.level) + '"></span><span class="log-time">' + escHtml(l.time) + '</span><span class="log-msg">' + escHtml(l.message) + '</span></div>';
-    }).join('');
+    var logsSig = logs.length + '|' + (logs.length > 0 ? (logs[0].time + logs[0].message) : '');
+    if (logsSig !== lastLogsSig) {
+      lastLogsSig = logsSig;
+      var logBox = document.getElementById('logBox');
+      logBox.innerHTML = logs.map(function(l) {
+        return '<div class="log-row"><span class="log-dot ' + escHtml(l.level) + '"></span><span class="log-time">' + escHtml(l.time) + '</span><span class="log-msg">' + escHtml(l.message) + '</span></div>';
+      }).join('');
+    }
 
-    renderStats(d.recentDays || []);
+    var daysArr = d.recentDays || [];
+    var statsSig = currentLang + '|' + daysArr.map(function(r) {
+      return r.dateKey + ':' + (r.completedBreaks || 0) + ':' + Math.floor((r.activeWorkSeconds || 0) / 60) + ':' + Math.floor((r.totalRestSeconds || 0) / 60) + ':' + (r.snoozeCount || 0) + ':' + (r.skippedBreaks || 0);
+    }).join(';');
+    if (statsSig !== lastStatsSig) {
+      lastStatsSig = statsSig;
+      renderStats(daysArr);
+    }
 
     document.getElementById('infoWebUrl').textContent = d.webUrl || location.origin;
     document.getElementById('infoCfgPath').textContent = d.configPath || '-';

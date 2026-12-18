@@ -35,6 +35,7 @@ namespace BreakReminder
         private ReminderWindow _reminder;
         private DispatcherTimer _tickTimer;
         private volatile bool _exiting;
+        private bool _isSessionLocked;
 
         public BreakReminderApp(bool startMinimized)
         {
@@ -186,7 +187,7 @@ namespace BreakReminder
                         break;
                     case "pause_toggle":
                         _engine.ToggleManualPause();
-                        msg = _engine.State == EngineState.Working ? "已恢复专注计时" : "已暂停计时";
+                        msg = (_engine.State == EngineState.Working || _engine.State == EngineState.Snoozing) ? "已恢复专注计时" : "已暂停计时";
                         break;
                     case "dnd_30":
                         _engine.EnableTimedDnd(30);
@@ -452,10 +453,12 @@ namespace BreakReminder
                 if (_exiting || _engine == null) return;
                 if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect)
                 {
+                    _isSessionLocked = true;
                     _engine.OnSessionLocked();
                 }
                 else if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect)
                 {
+                    _isSessionLocked = false;
                     _engine.OnSessionUnlocked();
                 }
             }));
@@ -472,7 +475,11 @@ namespace BreakReminder
                 }
                 else if (e.Mode == PowerModes.Resume)
                 {
-                    _engine.OnSessionUnlocked();
+                    // Do not unlock prematurely while Windows lock screen is still up
+                    if (!_isSessionLocked)
+                    {
+                        _engine.OnSessionUnlocked();
+                    }
                 }
             }));
         }

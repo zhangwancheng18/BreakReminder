@@ -108,6 +108,11 @@ namespace BreakReminder.UI
             _isEn = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase);
             ApplyLanguageText();
             RenderTip();
+            if (IsVisible && _mode == PopupMode.Reminding && !_isPreviewMode)
+            {
+                UpdateRemindingBadgeText(_lastFocusedMinutes > 0 ? _lastFocusedMinutes : 30);
+                _titleText.Text = _isEn ? "Time to stand up and move" : "该起来走走了，活动一下吧";
+            }
         }
 
         private void ApplyLanguageText()

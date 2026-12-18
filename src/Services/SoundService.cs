@@ -9,19 +9,24 @@ namespace BreakReminder.Services
     /// </summary>
     public static class SoundService
     {
-        private static byte[] _reminderWav;
-        private static byte[] _completeWav;
+        private static readonly object PlayLock = new object();
+        private static SoundPlayer _reminderPlayer;
+        private static SoundPlayer _completePlayer;
 
         public static void PlayReminderChime()
         {
             try
             {
-                if (_reminderWav == null)
+                lock (PlayLock)
                 {
-                    // Soft two-note ascending chime (C5 -> E5 -> G5 gentle arpeggio)
-                    _reminderWav = BuildChimeWav(new double[] { 523.25, 659.25, 783.99 }, 0.14, 0.55, 0.22);
+                    if (_reminderPlayer == null)
+                    {
+                        // Soft three-note ascending chime (C5 -> E5 -> G5 gentle arpeggio)
+                        byte[] wav = BuildChimeWav(new double[] { 523.25, 659.25, 783.99 }, 0.14, 0.55, 0.22);
+                        _reminderPlayer = CreateLoadedPlayer(wav);
+                    }
+                    _reminderPlayer.Play();
                 }
-                PlayWavBytes(_reminderWav);
             }
             catch
             {
@@ -33,12 +38,16 @@ namespace BreakReminder.Services
         {
             try
             {
-                if (_completeWav == null)
+                lock (PlayLock)
                 {
-                    // Warm uplifting completion chime (G5 -> C6)
-                    _completeWav = BuildChimeWav(new double[] { 783.99, 1046.50 }, 0.16, 0.60, 0.20);
+                    if (_completePlayer == null)
+                    {
+                        // Warm uplifting completion chime (G5 -> C6)
+                        byte[] wav = BuildChimeWav(new double[] { 783.99, 1046.50 }, 0.16, 0.60, 0.20);
+                        _completePlayer = CreateLoadedPlayer(wav);
+                    }
+                    _completePlayer.Play();
                 }
-                PlayWavBytes(_completeWav);
             }
             catch
             {
@@ -46,11 +55,14 @@ namespace BreakReminder.Services
             }
         }
 
-        private static void PlayWavBytes(byte[] wavBytes)
+        private static SoundPlayer CreateLoadedPlayer(byte[] wavBytes)
         {
-            MemoryStream ms = new MemoryStream(wavBytes);
-            SoundPlayer player = new SoundPlayer(ms);
-            player.Play();
+            using (MemoryStream ms = new MemoryStream(wavBytes))
+            {
+                SoundPlayer player = new SoundPlayer(ms);
+                player.Load();
+                return player;
+            }
         }
 
         private static byte[] BuildChimeWav(double[] frequencies, double noteSpacingSec, double noteDecaySec, double volume)

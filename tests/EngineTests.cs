@@ -73,6 +73,10 @@ namespace BreakReminder.Tests
             TestSilentVisualSettingsUpdateNoLogSpam();
             TestFullscreenDndDeferral();
             TestTimedDndAutoResume();
+            TestDoubleLockPreservesOriginalTimestamp();
+            TestWallClockJumpDoesNotDoubleCreditLockedReminder();
+            TestActionStateGuardsIdempotent();
+            TestIdleResetWorksWhenIdlePauseDisabled();
 
             Console.WriteLine(string.Format("Tests finished: {0} passed, {1} failed.", _passed, _failed));
             return _failed == 0 ? 0 : 1;
@@ -484,6 +488,86 @@ namespace BreakReminder.Tests
             clock.AdvanceSeconds(3600);
             engine.Tick();
             Assert(engine.State == EngineState.Working, "Auto-resumes after 60m DND");
+        }
+
+        private static void TestDoubleLockPreservesOriginalTimestamp()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings(); // Work=30m (1800s), Break=3m (180s)
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            AdvanceTicks(engine, clock, 1200); // > 50%
+            engine.OnSessionLocked(); // Win+L at t=0
+            clock.AdvanceSeconds(150);
+            engine.OnSessionLocked(); // Windows Suspend at t=150s -> MUST NOT overwrite lock start time!
+            clock.AdvanceSeconds(50); // Total locked = 200s >= 180s
+            engine.OnSessionUnlocked();
+
+            Assert(engine.State == EngineState.Working, "Double lock unlocks cleanly to Working");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "Total 200s lock resets cycle");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "Total 200s lock credits 1 natural break");
+        }
+
+        private static void TestWallClockJumpDoesNotDoubleCreditLockedReminder()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings(); // Work=30m, Break=3m
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            AdvanceTicks(engine, clock, 1800);
+            Assert(engine.State == EngineState.Reminding, "Reminding at 30m");
+
+            engine.OnSessionLocked();
+            Assert(engine.State == EngineState.LockPaused, "LockPaused after locking during reminder");
+
+            // PC sleeps for 10 minutes; wake tick fires before SessionUnlock
+            clock.AdvanceSeconds(600);
+            engine.Tick();
+            Assert(engine.State == EngineState.LockPaused, "Still LockPaused until SessionUnlock");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 0, "Not credited before unlock");
+
+            // Now user actually unlocks
+            engine.OnSessionUnlocked();
+            Assert(engine.State == EngineState.Working, "Unlocks cleanly to Working");
+            Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "Credited exactly once (no double credit)");
+        }
+
+        private static void TestActionStateGuardsIdempotent()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings();
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            AdvanceTicks(engine, clock, 100);
+            engine.Snooze();
+            engine.SkipBreak();
+            Assert(engine.State == EngineState.Working, "Snooze/Skip ignored while Working");
+            Assert(engine.GetSnapshot().TodayStats.SnoozeCount == 0, "SnoozeCount untouched");
+            Assert(engine.GetSnapshot().TodayStats.SkippedBreaks == 0, "SkippedBreaks untouched");
+
+            engine.StartBreakNow();
+            AdvanceTicks(engine, clock, 30);
+            int remBefore = engine.GetSnapshot().RestRemainingSeconds;
+            engine.StartBreakNow(); // duplicate call while already Resting
+            Assert(engine.GetSnapshot().RestRemainingSeconds == remBefore, "Duplicate StartBreakNow does not reset rest timer");
+        }
+
+        private static void TestIdleResetWorksWhenIdlePauseDisabled()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings();
+            s.IdlePauseMinutes = 0; // disabled
+            s.IdleResetMinutes = 5; // 300s
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            AdvanceTicks(engine, clock, 500);
+            act.IdleSeconds = 300;
+            AdvanceTicks(engine, clock, 1);
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "Idle reset works even when IdlePauseMinutes == 0");
         }
     }
 }
