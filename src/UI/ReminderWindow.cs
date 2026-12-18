@@ -24,6 +24,7 @@ namespace BreakReminder.UI
         private ThemePalette _palette;
         private bool _isEn;
         private bool _isPreviewMode;
+        private int _lastFocusedMinutes;
         private HealthTip _currentTip;
         private readonly DispatcherTimer _autoCloseTimer;
 
@@ -466,19 +467,18 @@ namespace BreakReminder.UI
             ShowCenteredNoActivate();
         }
 
-        public void ShowReminder(int workMinutes, int breakMinutes, int snoozeMinutes, HealthTip tip)
+        public void ShowReminder(int focusedMinutes, int breakMinutes, int snoozeMinutes, HealthTip tip)
         {
             _autoCloseTimer.Stop();
             _isPreviewMode = false;
             _mode = PopupMode.Reminding;
+            _lastFocusedMinutes = focusedMinutes;
             _currentTip = tip != null ? tip : TipsProvider.GetNextTip();
             RenderTip();
             ApplyModeAccents();
             ApplyLanguageText();
 
-            _badgeText.Text = _isEn
-                ? string.Format("Focused {0} min · Time for a break", workMinutes)
-                : string.Format("已专注 {0} 分钟 · 休息时刻", workMinutes);
+            UpdateRemindingBadgeText(focusedMinutes);
             _titleText.Text = _isEn ? "Time to stand up and move" : "该起来走走了，活动一下吧";
             _startBreakBtn.Content = _isEn
                 ? string.Format("Start Break ({0} min)", breakMinutes)
@@ -493,6 +493,21 @@ namespace BreakReminder.UI
             _tipCard.Visibility = Visibility.Visible;
 
             ShowCenteredNoActivate();
+        }
+
+        public void UpdateRemindingMinutes(int focusedMinutes)
+        {
+            if (!IsVisible || _isPreviewMode || _mode != PopupMode.Reminding) return;
+            if (focusedMinutes == _lastFocusedMinutes) return;
+            _lastFocusedMinutes = focusedMinutes;
+            UpdateRemindingBadgeText(focusedMinutes);
+        }
+
+        private void UpdateRemindingBadgeText(int focusedMinutes)
+        {
+            _badgeText.Text = _isEn
+                ? string.Format("Focused {0} min · Time for a break", focusedMinutes)
+                : string.Format("已专注 {0} 分钟 · 休息时刻", focusedMinutes);
         }
 
         public void ShowResting(EngineSnapshot snap, HealthTip tip)

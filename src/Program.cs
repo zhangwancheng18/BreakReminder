@@ -294,6 +294,12 @@ namespace BreakReminder
             _reminder.SetLanguage(updated.Language);
         }
 
+        private int GetFocusedMinutes(EngineSnapshot snap)
+        {
+            int elapsedMin = snap != null ? (snap.WorkElapsedSeconds / 60) : 0;
+            return Math.Max(_engine.Settings.WorkMinutes, elapsedMin);
+        }
+
         private void ShowReminderPreview()
         {
             if (_engine.Settings.SoundEnabled)
@@ -329,7 +335,11 @@ namespace BreakReminder
                 {
                     _reminder.ShowResting(snap, _engine.CurrentTip);
                 }
-                else if (snap.State != EngineState.Reminding)
+                else if (snap.State == EngineState.Reminding)
+                {
+                    _reminder.UpdateRemindingMinutes(GetFocusedMinutes(snap));
+                }
+                else
                 {
                     _reminder.HideIfStale();
                 }
@@ -341,7 +351,7 @@ namespace BreakReminder
                 {
                     SoundService.PlayReminderChime();
                 }
-                _reminder.ShowReminder(_engine.Settings.WorkMinutes, _engine.Settings.BreakMinutes, _engine.Settings.SnoozeMinutes, _engine.CurrentTip);
+                _reminder.ShowReminder(GetFocusedMinutes(snap), _engine.Settings.BreakMinutes, _engine.Settings.SnoozeMinutes, _engine.CurrentTip);
             };
 
             _engine.ReminderRenudged += delegate(EngineSnapshot snap)
@@ -350,7 +360,7 @@ namespace BreakReminder
                 {
                     SoundService.PlayReminderChime();
                 }
-                _reminder.ShowReminder(_engine.Settings.WorkMinutes, _engine.Settings.BreakMinutes, _engine.Settings.SnoozeMinutes, _engine.CurrentTip);
+                _reminder.ShowReminder(GetFocusedMinutes(snap), _engine.Settings.BreakMinutes, _engine.Settings.SnoozeMinutes, _engine.CurrentTip);
             };
 
             _engine.BreakCompleted += delegate(EngineSnapshot snap)
