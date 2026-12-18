@@ -874,12 +874,12 @@ namespace BreakReminder.UI
                     _pauseResumeBtn.Content = _isEn ? "Pause" : "暂停计时";
                     break;
                 case EngineState.Snoozing:
-                    ringBrush = _palette.RemindGradient;
-                    badgeBg = _palette.AmberSoft;
-                    badgeFg = _palette.Amber;
-                    dotBrush = _palette.Amber;
-                    badgeLabel = _isEn ? "Snoozed" : "已推迟";
-                    subLabel = _isEn ? "Snooze remaining" : "推迟后提醒";
+                    ringBrush = _palette.BrandGradient;
+                    badgeBg = _palette.AccentSoft;
+                    badgeFg = _palette.Accent;
+                    dotBrush = _palette.Emerald;
+                    badgeLabel = _isEn ? "Focusing" : "专注中";
+                    subLabel = _isEn ? "Snoozed · until break" : "已推迟 · 距下次提醒";
                     mainClock = Theme.FormatMmSs(snap.SnoozeRemainingSeconds);
                     _pauseResumeBtn.Content = _isEn ? "Pause" : "暂停计时";
                     break;
@@ -993,8 +993,8 @@ namespace BreakReminder.UI
             {
                 DateTime nextAt = DateTime.Now.AddSeconds(snap.SnoozeRemainingSeconds);
                 _idleHintText.Text = _isEn
-                    ? string.Format("Snoozed · Next reminder ~{0}", nextAt.ToString("HH:mm"))
-                    : string.Format("推迟提醒中 · 预计 {0} 再次提醒", nextAt.ToString("HH:mm"));
+                    ? string.Format("Focused {0} (incl. snooze) · Next reminder ~{1}", Theme.FormatMmSs(snap.WorkElapsedSeconds), nextAt.ToString("HH:mm"))
+                    : string.Format("本轮已专注 {0}（含推迟）· 预计 {1} 再次提醒", Theme.FormatMmSs(snap.WorkElapsedSeconds), nextAt.ToString("HH:mm"));
             }
             else if (snap.State == EngineState.WaitingForReturn)
             {

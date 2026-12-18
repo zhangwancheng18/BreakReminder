@@ -164,11 +164,11 @@ namespace BreakReminder.UI
                     break;
                 case EngineState.Snoozing:
                     shortStatus = _isEn
-                        ? string.Format("Snoozed · {0} left", Theme.FormatMmSs(snap.SnoozeRemainingSeconds))
-                        : string.Format("已推迟 · 剩 {0}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds));
+                        ? string.Format("Focusing (Snoozed) · Break in {0}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds))
+                        : string.Format("专注中（已推迟）· 距休息 {0}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds));
                     tooltip = _isEn
-                        ? string.Format("BreakReminder - Snoozed {0}\nBreaks today: {1}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds), breaksToday)
-                        : string.Format("轻息 - 推迟提醒剩余 {0}\n今日已休息 {1} 次", Theme.FormatMmSs(snap.SnoozeRemainingSeconds), breaksToday);
+                        ? string.Format("BreakReminder - Focusing (snoozed) {0}\nBreaks today: {1}", Theme.FormatMmSs(snap.SnoozeRemainingSeconds), breaksToday)
+                        : string.Format("轻息 - 专注中（已推迟）距休息 {0}\n今日已休息 {1} 次", Theme.FormatMmSs(snap.SnoozeRemainingSeconds), breaksToday);
                     _pauseItem.Text = _isEn ? "Pause Timer" : "暂停计时";
                     break;
                 case EngineState.WaitingForReturn:
@@ -266,7 +266,6 @@ namespace BreakReminder.UI
                     bgA = Color.FromArgb(255, 16, 185, 129);
                     bgB = Color.FromArgb(255, 20, 184, 166);
                     break;
-                case EngineState.Snoozing:
                 case EngineState.Reminding:
                 case EngineState.FullscreenDeferred:
                     bgA = Color.FromArgb(255, 245, 158, 11);

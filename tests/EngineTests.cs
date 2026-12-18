@@ -67,6 +67,7 @@ namespace BreakReminder.Tests
             TestSessionLockDuringRestPreservesAndCompletes();
             TestSessionLockResetAndPreserve();
             TestDedicatedSnoozeStateAndBreakCompletion();
+            TestSnoozeIdleRollbackPreservesAccurateFocusTime();
             TestSmartAutoBreakOnReminderWalkAway();
             TestRemindingActiveRenudge();
             TestSilentVisualSettingsUpdateNoLogSpam();
@@ -336,6 +337,8 @@ namespace BreakReminder.Tests
 
             AdvanceTicks(engine, clock, 300);
             Assert(engine.State == EngineState.Reminding, "Reminds again after 5m snooze");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 2100, "Snooze time counts into cycle WorkElapsedSeconds (1800 + 300)");
+            Assert(engine.GetSnapshot().TodayStats.ActiveWorkSeconds == 2100, "Snooze time counts into today ActiveWorkSeconds");
 
             engine.StartBreakNow();
             Assert(engine.State == EngineState.Resting, "Starts resting");
@@ -347,6 +350,39 @@ namespace BreakReminder.Tests
             Assert(completed == 1, "BreakCompleted fired");
             Assert(engine.GetSnapshot().TodayStats.CompletedBreaks == 1, "CompletedBreaks incremented");
             Assert(engine.GetSnapshot().WorkElapsedSeconds == 0, "WorkElapsed reset after break");
+            Assert(engine.GetSnapshot().WorkTotalSeconds == 1800, "Next cycle remains full 30m");
+        }
+
+        private static void TestSnoozeIdleRollbackPreservesAccurateFocusTime()
+        {
+            FakeClock clock = new FakeClock();
+            FakeActivity act = new FakeActivity();
+            AppSettings s = new AppSettings(); // Work=30m (1800s), IdlePause=4m (240s), Snooze=5m (300s)
+            BreakEngine engine = new BreakEngine(s, new StatsStore(), act, clock, false);
+
+            AdvanceTicks(engine, clock, 1800);
+            engine.Snooze();
+
+            // Focus actively for 30s during snooze
+            act.IdleSeconds = 0;
+            AdvanceTicks(engine, clock, 30);
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 1830, "WorkElapsed grew to 1830 during snooze");
+            Assert(engine.GetSnapshot().SnoozeRemainingSeconds == 270, "Snooze remaining is 270s");
+
+            // Walk away during snooze: idle 1..240s -> triggers IdlePaused and rolls back 239 idle ticks
+            for (int sec = 1; sec <= 239; sec++)
+            {
+                act.IdleSeconds = sec;
+                AdvanceTicks(engine, clock, 1);
+            }
+            act.IdleSeconds = 240;
+            AdvanceTicks(engine, clock, 1);
+
+            Assert(engine.State == EngineState.IdlePaused, "Entered IdlePaused during snooze");
+            EngineSnapshot snap = engine.GetSnapshot();
+            Assert(snap.WorkElapsedSeconds == 1830, "Snooze WorkElapsed rolled back accurately to 1830");
+            Assert(snap.TodayStats.ActiveWorkSeconds == 1830, "ActiveWorkSeconds rolled back accurately to 1830");
+            Assert(snap.SnoozeRemainingSeconds == 270, "SnoozeRemainingSeconds restored to 270");
         }
 
         private static void TestSmartAutoBreakOnReminderWalkAway()
@@ -391,6 +427,8 @@ namespace BreakReminder.Tests
 
             AdvanceTicks(engine, clock, 1);
             Assert(renudged == 1, "ReminderRenudged fires after snooze interval of active use");
+            Assert(engine.GetSnapshot().WorkElapsedSeconds == 2100, "Active work while Reminding popup is open counts into WorkElapsedSeconds");
+            Assert(engine.GetSnapshot().TodayStats.ActiveWorkSeconds == 2100, "Active work while Reminding popup is open counts into ActiveWorkSeconds");
         }
 
         private static void TestSilentVisualSettingsUpdateNoLogSpam()

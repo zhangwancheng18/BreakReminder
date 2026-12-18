@@ -341,6 +341,7 @@ namespace BreakReminder.Services
                     }
 
                     _snoozeRemainingSeconds--;
+                    _workElapsedSeconds++;
                     _activeSecondsThisStretch++;
                     if (_currentIdleSeconds < 1.0)
                     {
@@ -374,7 +375,7 @@ namespace BreakReminder.Services
                         return;
                     }
 
-                    _statusMessage = "已推迟提醒，即将再次提醒休息";
+                    _statusMessage = "专注工作中（已推迟休息）";
                     RaiseStateUpdated();
                     break;
                 }
@@ -410,6 +411,19 @@ namespace BreakReminder.Services
                     {
                         TriggerReminder();
                         return;
+                    }
+
+                    if (_currentIdleSeconds < 5.0)
+                    {
+                        _workElapsedSeconds++;
+                        DayRecord todayFs = _stats.GetOrCreateToday(_clock.LocalNow);
+                        todayFs.ActiveWorkSeconds++;
+                        _statsDirtySeconds++;
+                        if (_persistStats && _statsDirtySeconds >= 60)
+                        {
+                            _statsDirtySeconds = 0;
+                            _stats.Save();
+                        }
                     }
 
                     _statusMessage = "全屏免打扰中，退出全屏后提醒";
@@ -516,6 +530,20 @@ namespace BreakReminder.Services
                         return;
                     }
 
+                    // Count active computer use while popup is waiting for user action
+                    if (_currentIdleSeconds < 5.0)
+                    {
+                        _workElapsedSeconds++;
+                        DayRecord todayAct = _stats.GetOrCreateToday(_clock.LocalNow);
+                        todayAct.ActiveWorkSeconds++;
+                        _statsDirtySeconds++;
+                        if (_persistStats && _statsDirtySeconds >= 60)
+                        {
+                            _statsDirtySeconds = 0;
+                            _stats.Save();
+                        }
+                    }
+
                     // Gentle re-nudge if user keeps working actively without handling popup
                     if (_currentIdleSeconds < 30.0)
                     {
@@ -576,6 +604,8 @@ namespace BreakReminder.Services
                 }
                 else if (previousState == EngineState.Snoozing)
                 {
+                    int wSub = Math.Min(rollback, _workElapsedSeconds);
+                    _workElapsedSeconds -= wSub;
                     _snoozeRemainingSeconds = Math.Min(_snoozeTotalSeconds, _snoozeRemainingSeconds + rollback);
                 }
 
